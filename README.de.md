@@ -22,12 +22,12 @@ Melde dich zuerst wie gewohnt in deinen KI-CLIs an (z. B. Claude Code, Codex, Ge
 
 **macOS / Linux / Raspberry Pi:**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.0.1/install.sh | bash
 ```
 
 **Windows (PowerShell):**
 ```powershell
-irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.0.1/install.ps1 | iex
 ```
 
 > **Lieber erst in den Code schauen?** Einfach manuell klonen und starten:
@@ -47,7 +47,7 @@ irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/main/ins
 | :--- | :--- | :---: |
 | **Direkt am Arbeits-PC / Mac** | Ein-Befehl-Installer oben ausführen – liest lokale CLI-Logins automatisch aus und öffnet den Leitstand. | Ja (bereits vorhanden) |
 | **Raspberry Pi + Arbeits-PC (im selben WLAN)** | Monitor läuft am PC/Mac und stellt im LAN nur die Prozentzahlen bereit (nie Tokens). Der Pi zeigt diese per `AI_LIMITS_UPSTREAM_URL` an (siehe unten). | **Nein** |
-| **Raspberry Pi 24/7 komplett autark (PC aus)** | Einmalig den `secrets/`-Ordner vom PC/Mac auf den Pi kopieren (oder `--owned-oauth` nutzen). Der Pi fragt alle Anbieter direkt selbst ab & erneuert OAuth-Tokens automatisch. | **Nein** |
+| **Raspberry Pi 24/7 komplett autark (PC aus)** | Eigene **dedizierte** CLI-Anmeldung am Pi nutzen (`--owned-oauth`, damit rotierende Refresh-Tokens nicht deinen PC/Mac abmelden) — oder den LAN-Upstream-Modus oben bevorzugen. | Eigener Pi-Login |
 
 ## Manueller Start
 

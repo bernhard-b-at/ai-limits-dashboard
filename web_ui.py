@@ -530,7 +530,11 @@ def start_web_server(get_state_fn, update_config_fn, handle_action_fn, save_limi
             active_port = self.server.server_port
             if host in (f"localhost:{active_port}", f"127.0.0.1:{active_port}"):
                 return f"http://{host}"
-            # Allow Docker / port-forwarded loopback access (e.g. -p 9000:8080)
+            # Allow Docker / port-forwarded loopback access (e.g. -p 9000:8080, IPv4 & IPv6)
+            if host.startswith("[::1]"):
+                rest = host[5:]
+                if not rest or (rest.startswith(":") and rest[1:].isdigit()):
+                    return f"http://{host}"
             host_only, _, host_port = host.partition(":")
             if host_only in ("localhost", "127.0.0.1") and (not host_port or host_port.isdigit()):
                 return f"http://{host}"

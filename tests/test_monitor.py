@@ -207,3 +207,17 @@ class WebTests(TestCase):
         self.assertEqual(self.request("POST", "/api/config", "{}")[0], 415)
         self.assertEqual(self.request("POST", "/api/config", "[]", {"Content-Type": "application/json"})[0], 400)
         self.update_config.assert_not_called()
+
+    def test_docker_port_mapping_and_ipv6_loopback_hosts(self):
+        for host in ("localhost:9000", "127.0.0.1:9000", "[::1]:9000"):
+            with self.subTest(host=host):
+                self.assertEqual(self.request("GET", "/api/state", headers={"Host": host})[0], 200)
+        self.assertEqual(self.request("GET", "/api/state", headers={"Host": "evil.example:9000"})[0], 403)
+        self.assertEqual(
+            self.request("POST", "/api/config", '{"demo_mode":true}', {
+                "Host": "localhost:9000",
+                "Origin": "http://evil.example",
+                "Content-Type": "application/json",
+            })[0],
+            403,
+        )

@@ -220,7 +220,7 @@ def _detail_with_timestamps(det):
 def _fetch_single_claude(cred_path):
     cred = read_credential(cred_path)
     if not cred or not (cred.get("claudeAiOauth") or {}).get("accessToken"):
-        return None, "kein OAuth-Token"
+        return None, "No OAuth token"
 
     oauth = cred["claudeAiOauth"]
     exp = oauth.get("expiresAt") or 0
@@ -395,7 +395,7 @@ def _fetch_single_codex(auth_path):
     tokens = (auth or {}).get("tokens") or {}
     at = tokens.get("access_token")
     if not at:
-        return None, "kein OAuth-Token"
+        return None, "No OAuth token"
 
     def _call(token):
         hdrs = {
@@ -504,7 +504,7 @@ def fetch_glm():
     keys = _keys()
     key = (keys.get("z_ai_key") or "").strip()
     if not key:
-        return None, "kein API-Key"
+        return None, "No API key"
     try:
         data = _http_json(
             "https://api.z.ai/api/monitor/usage/quota/limit",
@@ -585,7 +585,7 @@ def fetch_kimi():
     else:
         token = (keys.get("kimi_token") or "").strip()
     if not token:
-        return None, "kein Token"
+        return None, "No token"
 
     def _call(tok):
         return _http_json(
@@ -724,7 +724,7 @@ def fetch_grok():
         token = (keys.get("grok_key") or "").strip()
 
     if not token:
-        return None, "kein Token"
+        return None, "No token"
 
     def _call(tok):
         headers = {"Authorization": f"Bearer {tok}", "User-Agent": "grok-cli/1.0"}
@@ -748,7 +748,7 @@ def fetch_grok():
 
     cfg = data.get("config") or data
     if "creditUsagePercent" not in cfg:
-        return None, "Keine Limitdaten"
+        return None, "No limit data"
     pct = float(cfg.get("creditUsagePercent") or 0.0)
     period = cfg.get("currentPeriod") or {}
     end_iso = period.get("end") or cfg.get("billingPeriodEnd")
@@ -808,7 +808,7 @@ def fetch_gemini():
     keys = _keys()
     token = cred.get("access_token") or (keys.get("gemini_token") or "").strip()
     if not token:
-        return None, "kein Token"
+        return None, "No token"
 
     exp = float(cred.get("expiry_date") or 0)
     if exp > 1e12:
@@ -1144,7 +1144,7 @@ def fetch_all_live(enabled=None):
             results.append(entry)
         else:
             if res is not None:
-                statuses[pid] = status_msg = "Keine Limitdaten"
+                statuses[pid] = status_msg = "No limit data"
             s_msg = str(status_msg)
             is_rate_limit = "429" in s_msg
             is_transient = is_rate_limit or any(
@@ -1190,7 +1190,7 @@ def _fetch_claude_sessions_single(cred_path, account_label="privat", limit=25):
     """Fetch Claude Code remote sessions for a single account credential file."""
     cred = read_credential(cred_path)
     if not cred or not (cred.get("claudeAiOauth") or {}).get("accessToken"):
-        return [], "kein OAuth-Token"
+        return [], "No OAuth token"
 
     def _call(token):
         return _http_json(
@@ -1291,7 +1291,7 @@ def fetch_claude_sessions(limit=25):
             combined.append(item)
 
     if not combined and all(s != "OK" for s in statuses):
-        return [], statuses[0] if statuses else "kein OAuth-Token"
+        return [], statuses[0] if statuses else "No OAuth token"
 
     connected = sorted(
         [x for x in combined if x["connected"]],

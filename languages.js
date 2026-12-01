@@ -23,6 +23,13 @@ function localizedStatus(value) {
   const low = raw.toLowerCase();
   const isDe = (activeLanguage || '').startsWith('de');
   const exact = ({
+    'No token': isDe ? 'Nicht verbunden' : 'Not connected',
+    'No OAuth token': isDe ? 'Nicht verbunden' : 'Not connected',
+    'No API key': isDe ? 'Nicht verbunden' : 'Not connected',
+    'No limit data': tr('no_data'),
+    'No data': tr('no_data'),
+    'Session polling disabled': tr('disabled'),
+    'Claude is disabled in provider selection': tr('disabled'),
     'kein Token': isDe ? 'Nicht verbunden' : 'Not connected',
     'kein OAuth-Token': isDe ? 'Nicht verbunden' : 'Not connected',
     'kein API-Key': isDe ? 'Nicht verbunden' : 'Not connected',

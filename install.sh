@@ -4,7 +4,7 @@
 set -euo pipefail
 
 REPO_URL="${AI_LIMITS_REPO_URL:-https://github.com/bernhard-b-at/ai-limits-dashboard}"
-BRANCH="${AI_LIMITS_BRANCH:-main}"
+BRANCH="${AI_LIMITS_BRANCH:-v1.0.1}"
 INSTALL_DIR="${AI_LIMITS_INSTALL_DIR:-$HOME/.ai-limits-monitor}"
 PORT="${AI_LIMITS_PORT:-8080}"
 
@@ -45,7 +45,9 @@ elif command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1; then
   info "Downloading archive into $INSTALL_DIR (without git) ..."
   TMP_TGZ="$(mktemp)"
   trap 'rm -f "$TMP_TGZ"' EXIT
-  curl -fsSL "$REPO_URL/archive/refs/heads/$BRANCH.tar.gz" -o "$TMP_TGZ" || error "Archive download failed."
+  REF_KIND="heads"
+  case "$BRANCH" in v*) REF_KIND="tags" ;; esac
+  curl -fsSL "$REPO_URL/archive/refs/$REF_KIND/$BRANCH.tar.gz" -o "$TMP_TGZ" || error "Archive download failed."
   rm -rf "$INSTALL_DIR"
   mkdir -p "$INSTALL_DIR"
   tar -xzf "$TMP_TGZ" --strip-components=1 -C "$INSTALL_DIR" || error "Archive extraction failed."

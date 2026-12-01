@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.1 — Release Polish & Security Hardening
+
+- **Pinned Installers:** `install.sh`, `install.ps1`, and all 5 `README*.md` files now pin the release tag (`v1.0.1`) instead of tracking `main`, with automatic tag archive fallback.
+- **Consistent Docs:** Resolved the contradiction between the `--owned-oauth` warning and the 3-scenario table in `README.md` / `README.de.md`.
+- **100% English Codebase:** Converted remaining German status and CLI messages in `fetcher.py`, `mac_server.py`, and `setup_monitor.py` to English (while keeping all 22 UI translations in `languages.json` / `languages.js`).
+- **Docker & IPv6 Loopback:** Added `[::1]` loopback support alongside `localhost:<port>` / `127.0.0.1:<port>` for Docker port mappings (`-p 9000:8080`) and added a dedicated unit test.
+
 ## v1.0.0 — Initial Public Release
 
 - **4K Leitstand & Mobile PWA:** Live glowing LED & smooth gauge views, 7-day reset timeline, horizontal mobile LED bars, and 22 auto-detected UI languages (including RTL support).

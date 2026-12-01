@@ -138,14 +138,14 @@ def discover(paths, explicit, owned, selected, keychain):
     if primary and work:
         a, b = primary[1]["tokens"], work[1]["tokens"]
         if a["access_token"] == b["access_token"] or (a.get("account_id") and a["account_id"] == b.get("account_id")):
-            raise ValueError("Codex Privat und Beruf verwenden dieselbe Anmeldung. Bitte getrennte Profile auswählen.")
+            raise ValueError("Codex Personal and Work use the same sign-in. Please select separate profiles.")
     return found
 
 
 def credential_argument(value):
     slot, sep, path = value.partition("=")
     if not sep or slot not in OAUTH_FILES or not path:
-        raise argparse.ArgumentTypeError("OAuth-Datei als ANMELDUNG=PFAD angeben")
+        raise argparse.ArgumentTypeError("Specify OAuth file as LOGIN=PATH")
     return slot, Path(path)
 
 
@@ -170,19 +170,19 @@ def main():
     args = parser.parse_args()
 
     if args.dry_run and (args.check or args.start or args.pi_display):
-        parser.error("--dry-run kann nur ohne --check und ohne Serverstart verwendet werden")
+        parser.error("--dry-run cannot be combined with --check or starting the server")
     if args.keyring and sys.platform not in ("darwin", "win32", "linux"):
-        parser.error("--keyring ist für macOS, Windows oder Linux vorgesehen")
+        parser.error("--keyring is supported on macOS, Windows, and Linux")
     if args.codex_role == "work" and args.codex_work_home:
-        parser.error("Für das Berufskonto --codex-role work oder --codex-work-home verwenden")
+        parser.error("Use either --codex-role work or --codex-work-home, not both")
     if not args.yes and not args.dry_run and not sys.stdin.isatty():
-        parser.error("Für nicht interaktive Einrichtung --yes angeben")
+        parser.error("Pass --yes for non-interactive setup")
     explicit, owned = dict(args.oauth), dict(args.owned_oauth)
     if len(explicit) + len(owned) != len(args.oauth) + len(args.owned_oauth) or explicit.keys() & owned.keys():
-        parser.error("Pro Anmeldung genau eine Quelldatei angeben")
+        parser.error("Specify at most one source file per login")
     requested = set(args.only or fetcher.PROVIDER_IDS)
     if any(SLOT_PROVIDER[slot] not in requested for slot in explicit.keys() | owned.keys()):
-        parser.error("Die explizite OAuth-Datei gehört zu einem Anbieter außerhalb von --only")
+        parser.error("Explicit OAuth file belongs to a provider excluded by --only")
 
     try:
         paths = cli_paths(Path.home(), args.codex_work_home, args.codex_role)
@@ -194,28 +194,28 @@ def main():
         if upstream and not args.only:
             enabled = None
 
-        print(f"Monitor-Datenordner: {local_data.DATA_DIR}")
+        print(f"Monitor data directory: {local_data.DATA_DIR}")
         for slot, name in SLOT_NAMES.items():
             if SLOT_PROVIDER[slot] not in requested:
                 continue
             target = local_data.SECRETS_DIR / OAUTH_FILES[slot]
             if target.is_file() and not args.replace:
-                status = "vorhandene Monitor-Datei bleibt erhalten"
+                status = "keeping existing monitor file"
             elif slot in found:
-                status = "separate Monitor-Anmeldung" if slot in owned else "Zugriffstoken gefunden"
+                status = "dedicated monitor login" if slot in owned else "access token detected"
             else:
-                status = "keine passende Anmeldung gefunden"
+                status = "no matching sign-in found"
             print(f"{name}: {status}")
-        print("Leitstand: " + ("Anbieter vom zentralen Monitor" if enabled is None else
-                                ", ".join(name for pid, name, _ in fetcher.PROVIDER_META if pid in enabled) or "keine Anbieter"))
+        print("Dashboard: " + ("providers from upstream monitor" if enabled is None else
+                               ", ".join(name for pid, name, _ in fetcher.PROVIDER_META if pid in enabled) or "no providers"))
         if args.dry_run:
             return 0
-        if not args.yes and input("Einrichtung anwenden? [j/N] ").strip().lower() not in ("j", "ja", "y", "yes"):
+        if not args.yes and input("Apply setup? [y/N] ").strip().lower() not in ("j", "ja", "y", "yes"):
             return 0
 
         settings = local_data.read_json(local_data.CONFIG_PATH)
         if local_data.CONFIG_PATH.exists() and not isinstance(settings, dict):
-            raise ValueError("Vorhandene config.json ist ungültig. Bitte vor der Einrichtung prüfen.")
+            raise ValueError("Existing config.json is invalid. Please inspect it before running setup.")
         for slot, (source, tokens) in found.items():
             target = local_data.SECRETS_DIR / OAUTH_FILES[slot]
             if source == target.resolve() or (target.exists() and not args.replace):
@@ -239,10 +239,10 @@ def main():
             import monitor
             monitor.main()
         else:
-            print("Einrichtung gespeichert. Mit --start kannst du den Leitstand direkt öffnen.")
+            print("Setup saved. Run with --start to open the dashboard.")
         return 0
     except (OSError, ValueError) as error:
-        print(f"Einrichtung unvollständig: {error}", file=sys.stderr)
+        print(f"Setup incomplete: {error}", file=sys.stderr)
         return 1
     except (EOFError, KeyboardInterrupt):
         return 1

@@ -145,7 +145,7 @@ def sessions_worker():
             if enabled is None or "claude" in enabled:
                 sess, st = fetcher.fetch_claude_sessions(limit=25)
             else:
-                sess, st = [], "Claude ist in der Anbieterauswahl deaktiviert"
+                sess, st = [], "Claude is disabled in provider selection"
             with lock:
                 state["sessions"] = sess
                 state["sessions_status"] = st
@@ -299,13 +299,13 @@ def _start_server_with_fallback():
                 web_get_state, web_update_config, web_handle_action, web_save_limits, web_save_keys, port=cand
             )
             if cand != 8080:
-                print(f"Hinweis: Port 8080 ist durch ein anderes Programm belegt -> weiche automatisch auf Port {cand} aus.")
+                print(f"Notice: Port 8080 is in use by another program -> falling back to port {cand}.")
             return srv, False
         except OSError as err:
             last_err = err
             if _is_own_monitor_running(cand):
                 return None, cand
-    raise last_err or OSError("Kein freier Port zwischen 8080 und 8099 gefunden.")
+    raise last_err or OSError("No free port found between 8080 and 8099.")
 
 
 def main(open_browser=False):
@@ -319,21 +319,21 @@ def main(open_browser=False):
         server, already_running = _start_server_with_fallback()
     except OSError as err:
         port = os.environ.get("AI_LIMITS_PORT", "8080")
-        print(f"Fehler: Port {port} konnte nicht gebunden werden ({err}).")
-        print("Tipp: Anderen Port setzen mit AI_LIMITS_PORT=8100")
+        print(f"Error: Could not bind port {port} ({err}).")
+        print("Tip: Set a different port with AI_LIMITS_PORT=8100")
         raise SystemExit(1)
 
     if server is None and already_running:
         running_port = 8080 if already_running is True else int(already_running)
         url = f"http://127.0.0.1:{running_port}/leitstand"
-        print(f"AI Limits Monitor laeuft bereits auf {url}")
+        print(f"AI Limits Dashboard is already running at {url}")
         if open_browser:
             webbrowser.open(url)
         return
     threading.Thread(target=fetch_worker, daemon=True).start()
     if os.environ.get("AI_LIMITS_CLAUDE_SESSIONS") == "0":
         with lock:
-            state["sessions_status"] = "Sessionabfrage deaktiviert"
+            state["sessions_status"] = "Session polling disabled"
     else:
         threading.Thread(target=sessions_worker, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}"

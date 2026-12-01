@@ -3,7 +3,7 @@
 $ErrorActionPreference = "Stop"
 
 $RepoUrl    = if ($env:AI_LIMITS_REPO_URL)    { $env:AI_LIMITS_REPO_URL }    else { "https://github.com/bernhard-b-at/ai-limits-dashboard" }
-$Branch     = if ($env:AI_LIMITS_BRANCH)      { $env:AI_LIMITS_BRANCH }      else { "main" }
+$Branch     = if ($env:AI_LIMITS_BRANCH)      { $env:AI_LIMITS_BRANCH }      else { "v1.0.1" }
 $InstallDir = if ($env:AI_LIMITS_INSTALL_DIR) { $env:AI_LIMITS_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "ai-limits-monitor-app" }
 $Port       = if ($env:AI_LIMITS_PORT)        { [int]$env:AI_LIMITS_PORT }   else { 8080 }
 
@@ -48,7 +48,8 @@ if ((Test-Path (Join-Path $InstallDir ".git")) -and (Get-Command git -ErrorActio
     $tmpZip = Join-Path $env:TEMP "ai-limits-monitor-$PID.zip"
     $tmpDir = Join-Path $env:TEMP "ai-limits-monitor-$PID"
     try {
-        Invoke-WebRequest -Uri "$RepoUrl/archive/refs/heads/$Branch.zip" -OutFile $tmpZip -UseBasicParsing
+        $refKind = if ($Branch -like "v*") { "tags" } else { "heads" }
+        Invoke-WebRequest -Uri "$RepoUrl/archive/refs/$refKind/$Branch.zip" -OutFile $tmpZip -UseBasicParsing
         if (Test-Path $tmpDir) { Remove-Item -Recurse -Force $tmpDir }
         Expand-Archive -Path $tmpZip -DestinationPath $tmpDir -Force
         $inner = Get-ChildItem $tmpDir -Directory | Select-Object -First 1

@@ -22,12 +22,12 @@ Sign in to the AI CLIs you already use (Claude Code, Codex, Gemini CLI, Kimi, Gr
 
 **macOS / Linux / Raspberry Pi:**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.0.1/install.sh | bash
 ```
 
 **Windows (PowerShell):**
 ```powershell
-irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.0.1/install.ps1 | iex
 ```
 
 > **Prefer to inspect before running?** Clone and run manually instead:
@@ -47,7 +47,7 @@ irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/main/ins
 | :--- | :--- | :---: |
 | **Directly on your PC / Mac** | Run the 1-command installer above — automatically reads local CLI sign-ins and opens the dashboard. | Yes (already installed) |
 | **Raspberry Pi + PC/Mac (same LAN)** | Monitor runs on your PC/Mac and exposes only usage percentages over LAN (never tokens). The Pi pulls from `AI_LIMITS_UPSTREAM_URL`. | **No** |
-| **Raspberry Pi 24/7 standalone (PC off)** | Copy your `secrets/` folder once from PC/Mac to the Pi (or use `--owned-oauth`). The Pi polls providers directly and refreshes OAuth tokens itself. | **No** |
+| **Raspberry Pi 24/7 standalone (PC off)** | Use a **dedicated** CLI sign-in on the Pi (`--owned-oauth`) so rotating refresh tokens don't sign out your PC/Mac, or prefer the LAN upstream setup above. | Dedicated Pi login |
 
 ## Manual Start & Setup Wizard
 
