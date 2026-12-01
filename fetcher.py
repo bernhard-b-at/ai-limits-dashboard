@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from local_data import LIMITS_PATH, SECRETS_DIR, read_json as _read_json, write_json as _write_json_secure
-from oauth_import import OAUTH_FILES, read_agy_gemini_keyring, read_credential
+from oauth_import import OAUTH_FILES, SOURCE_FIELD, read_agy_gemini_keyring, read_credential
 
 CLAUDE_CRED_PATH = SECRETS_DIR / OAUTH_FILES["claude"]
 CLAUDE_WORK_CRED_PATH = SECRETS_DIR / OAUTH_FILES["claude-work"]
@@ -39,6 +39,10 @@ _session_keys = {}
 _keys_lock = threading.Lock()
 _claude_refresh_lock = threading.Lock()
 
+USER_AGENT = os.environ.get(
+    "AI_LIMITS_USER_AGENT",
+    "ai-limits-dashboard/1.0 (+https://github.com/bernhard-b-at/ai-limits-dashboard)",
+)
 CLAUDE_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
 OPENAI_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"
 
@@ -180,6 +184,8 @@ def _refresh_claude_token(cred, cred_path=None):
 
 
 def _refresh_claude_token_locked(cred, cred_path=None):
+    if cred.get(SOURCE_FIELD):
+        return False
     oauth = cred.get("claudeAiOauth") or {}
     rt = oauth.get("refreshToken")
     if not rt:
@@ -191,7 +197,7 @@ def _refresh_claude_token_locked(cred, cred_path=None):
     }
     resp = _http_json(
         "https://platform.claude.com/v1/oauth/token",
-        headers={"User-Agent": "claude-code/2.0.32"},
+        headers={"User-Agent": USER_AGENT},
         data=payload,
         method="POST",
     )
@@ -239,7 +245,7 @@ def _fetch_single_claude(cred_path):
             headers={
                 "Authorization": f"Bearer {token}",
                 "anthropic-beta": "oauth-2025-04-20",
-                "User-Agent": "claude-code/2.0.32",
+                "User-Agent": USER_AGENT,
             },
         )
 
@@ -363,6 +369,8 @@ def fetch_claude():
 # ---------------- 2. GPT / Codex (OAuth + Auto-Refresh, Private + Work) ----------------
 
 def _refresh_codex_token(auth, auth_path):
+    if auth.get(SOURCE_FIELD):
+        return False
     tokens = auth.get("tokens") or {}
     rt = tokens.get("refresh_token")
     if not rt:
@@ -374,7 +382,7 @@ def _refresh_codex_token(auth, auth_path):
     }
     resp = _http_json(
         "https://auth.openai.com/oauth/token",
-        headers={"User-Agent": "codex-cli/0.1"},
+        headers={"User-Agent": USER_AGENT},
         data=payload,
         method="POST",
     )
@@ -400,7 +408,7 @@ def _fetch_single_codex(auth_path):
     def _call(token):
         hdrs = {
             "Authorization": f"Bearer {token}",
-            "User-Agent": "codex-cli/0.1",
+            "User-Agent": USER_AGENT,
         }
         if tokens.get("account_id"):
             hdrs["ChatGPT-Account-Id"] = tokens["account_id"]
@@ -508,7 +516,7 @@ def fetch_glm():
     try:
         data = _http_json(
             "https://api.z.ai/api/monitor/usage/quota/limit",
-            headers={"Authorization": f"Bearer {key}", "User-Agent": "ai-limits-monitor/1.0"},
+            headers={"Authorization": f"Bearer {key}", "User-Agent": USER_AGENT},
         )
     except urllib.error.HTTPError as e:
         return None, f"HTTP {e.code}"
@@ -547,6 +555,8 @@ KIMI_CLIENT_ID = "17e5f671-d194-4dfb-9706-5516cb48c098"
 
 
 def _refresh_kimi_token(cred):
+    if cred.get(SOURCE_FIELD):
+        return False
     rt = cred.get("refresh_token")
     if not rt:
         return False
@@ -557,7 +567,7 @@ def _refresh_kimi_token(cred):
     })
     resp = _http_json(
         "https://auth.kimi.com/api/oauth/token",
-        headers={"Content-Type": "application/x-www-form-urlencoded", "User-Agent": "kimi-code/2.8"},
+        headers={"Content-Type": "application/x-www-form-urlencoded", "User-Agent": USER_AGENT},
         data=form,
         method="POST",
     )
@@ -590,7 +600,7 @@ def fetch_kimi():
     def _call(tok):
         return _http_json(
             "https://api.kimi.com/coding/v1/usages",
-            headers={"Authorization": f"Bearer {tok}", "User-Agent": "kimi-code/2.8"},
+            headers={"Authorization": f"Bearer {tok}", "User-Agent": USER_AGENT},
         )
 
     try:
@@ -673,6 +683,8 @@ def _get_grok_entry(auth):
 
 
 def _refresh_grok_token(auth):
+    if auth.get(SOURCE_FIELD):
+        return False
     k, entry = _get_grok_entry(auth)
     if not entry or not entry.get("refresh_token"):
         return False
@@ -688,7 +700,7 @@ def _refresh_grok_token(auth):
     })
     resp = _http_json(
         f"{issuer}/oauth2/token",
-        headers={"Content-Type": "application/x-www-form-urlencoded", "User-Agent": "grok-cli/1.0"},
+        headers={"Content-Type": "application/x-www-form-urlencoded", "User-Agent": USER_AGENT},
         data=form,
         method="POST",
     )
@@ -727,7 +739,7 @@ def fetch_grok():
         return None, "No token"
 
     def _call(tok):
-        headers = {"Authorization": f"Bearer {tok}", "User-Agent": "grok-cli/1.0"}
+        headers = {"Authorization": f"Bearer {tok}", "User-Agent": USER_AGENT}
         if entry:
             headers["X-XAI-Token-Auth"] = "xai-grok-cli"
         return _http_json(
@@ -776,6 +788,8 @@ def fetch_grok():
 # ---------------- 6. Gemini (Google Gemini CLI OAuth + Auto-Refresh) ----------------
 
 def _refresh_gemini_token(cred):
+    if cred.get(SOURCE_FIELD):
+        return False
     rt = cred.get("refresh_token")
     cid = cred.get("client_id")
     csec = cred.get("client_secret")
@@ -1199,7 +1213,7 @@ def _fetch_claude_sessions_single(cred_path, account_label="privat", limit=25):
                 "Authorization": f"Bearer {token}",
                 "anthropic-beta": "ccr-byoc-2025-07-29",
                 "anthropic-version": "2023-06-01",
-                "User-Agent": "claude-code/2.0.32",
+                "User-Agent": USER_AGENT,
             },
         )
 
@@ -1319,7 +1333,7 @@ def fetch_codex_sessions(auth_path, local_sessions_dir=None, limit=12):
     if access_token:
         hdrs = {
             "Authorization": f"Bearer {access_token}",
-            "User-Agent": "codex-cli/0.1",
+            "User-Agent": USER_AGENT,
             "Accept": "application/json",
         }
         if account_id:

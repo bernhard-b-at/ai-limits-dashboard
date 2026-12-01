@@ -1352,7 +1352,7 @@ def run_panel(fb, layout):
         print(f"Dashboard: http://127.0.0.1:{server.server_port}/leitstand")
         print(f"Settings:  http://127.0.0.1:{server.server_port}/settings")
     except (OSError, ValueError) as error:
-        print(f"Web UI konnte nicht gestartet werden: {error}")
+        print(f"Could not start Web UI: {error}")
 
     t0 = time.monotonic()
 

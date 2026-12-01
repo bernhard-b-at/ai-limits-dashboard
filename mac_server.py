@@ -31,7 +31,7 @@ DEFAULT_CONFIG = {
     "carousel_interval_sec": 8,
     "smart_focus_alert": True,
     "alert_threshold": 85,
-    "poll_interval_sec": 60,
+    "poll_interval_sec": 180,
     "night_mode_enabled": False,
     "night_start_hour": 22,
     "night_end_hour": 7,
@@ -124,7 +124,7 @@ def fetch_worker():
                 state["fetch_status"] = statuses
                 state["creds_status"] = creds
                 state["last_fetch_wall"] = time.time()
-                interval = max(30, int(config.get("poll_interval_sec", 60)))
+                interval = max(120, int(config.get("poll_interval_sec", 180)))
             if any_live:
                 record_history(results)
         except Exception as error:

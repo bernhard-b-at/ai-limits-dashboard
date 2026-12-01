@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.2 — Honest User-Agent, Gentle Polling & CLI-Safe Token Refresh
+
+- **Honest `User-Agent`:** Replaced spoofed CLI User-Agent headers with a configurable `ai-limits-dashboard/1.0` User-Agent (`AI_LIMITS_USER_AGENT`) across Claude, Codex, Kimi, Grok, and GLM (verified live against all providers).
+- **CLI-Safe Refresh Guard:** Credentials linked to local CLI files (`_source_file`) are never refreshed by the monitor — token refresh runs strictly for dedicated `--owned-oauth` logins.
+- **Gentle Polling Defaults:** Raised default poll interval to 180s (3 min) with a 120s minimum (Claude usage stays at 300s / 5 min).
+
 ## v1.0.1 — Release Polish & Security Hardening
 
 - **Pinned Installers:** `install.sh`, `install.ps1`, and all 5 `README*.md` files now pin the release tag (`v1.0.1`) instead of tracking `main`, with automatic tag archive fallback.

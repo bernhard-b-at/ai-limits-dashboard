@@ -17,7 +17,7 @@ from languages import NAMES, browser_script
 
 CONFIG_RANGES = {
     "carousel_interval_sec": (3, 300), "alert_threshold": (0, 100),
-    "poll_interval_sec": (30, 3600), "night_start_hour": (0, 23),
+    "poll_interval_sec": (120, 3600), "night_start_hour": (0, 23),
     "night_end_hour": (0, 23), "night_brightness": (1, 100),
 }
 MODES = {"overview", "tacho", "focus", "hud", "spotlight", "carousel", "settings"}
