@@ -1,0 +1,18 @@
+services:
+  ai-limits-monitor:
+    build: .
+    container_name: ai-limits-monitor
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      - AI_LIMITS_PORT=8080
+      # Optional: set when serving behind HTTPS reverse proxy
+      # - AI_LIMITS_PUBLIC_ORIGIN=https://ai-limits.example.com
+      # Optional API keys:
+      # - AI_LIMITS_Z_AI_KEY=
+      # - AI_LIMITS_KIMI_TOKEN=
+      # - AI_LIMITS_GROK_KEY=
+      # - AI_LIMITS_GEMINI_TOKEN=
