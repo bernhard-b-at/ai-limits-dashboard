@@ -1,4 +1,4 @@
-# One-command installer & launcher for AI Limits Monitor (Windows 10/11 PowerShell).
+# One-command installer & launcher for AI Limits Dashboard (Windows 10/11 PowerShell).
 # Zero external Python dependencies (Python 3.10+ stdlib only).
 $ErrorActionPreference = "Stop"
 
@@ -27,24 +27,24 @@ if (-not $PyCmd -and (Get-Command python -ErrorAction SilentlyContinue)) {
     } catch {}
 }
 if (-not $PyCmd) {
-    Write-Warn "Python 3.10 oder neuer wurde nicht gefunden."
-    Write-Warn "Installiere Python einfach mit: winget install Python.Python.3.12"
-    Write-Err  "Abbruch: Python 3.10+ erforderlich."
+    Write-Warn "Python 3.10 or newer was not found."
+    Write-Warn "Install Python via: winget install Python.Python.3.12"
+    Write-Err  "Aborted: Python 3.10+ is required."
 }
 $pyVer = & $PyCmd @PyPrefix --version
-Write-Info "Verwende $pyVer"
+Write-Info "Using $pyVer"
 
 # 2. Download or update repository (git preferred, zip fallback if git missing)
 if ((Test-Path (Join-Path $InstallDir ".git")) -and (Get-Command git -ErrorAction SilentlyContinue)) {
-    Write-Info "Aktualisiere bestehende Installation in $InstallDir ..."
-    try { git -C $InstallDir pull --ff-only origin $Branch } catch { Write-Warn "Git-Update uebersprungen." }
+    Write-Info "Updating existing installation in $InstallDir ..."
+    try { git -C $InstallDir pull --ff-only origin $Branch } catch { Write-Warn "Git update skipped." }
 } elseif (Get-Command git -ErrorAction SilentlyContinue) {
-    Write-Info "Lade AI Limits Monitor nach $InstallDir ..."
+    Write-Info "Cloning AI Limits Dashboard into $InstallDir ..."
     if (Test-Path $InstallDir) { Remove-Item -Recurse -Force $InstallDir }
     git clone --depth 1 --branch $Branch "$RepoUrl.git" $InstallDir
-    if ($LASTEXITCODE -ne 0) { Write-Err "Download via git fehlgeschlagen ($RepoUrl)." }
+    if ($LASTEXITCODE -ne 0) { Write-Err "git clone failed ($RepoUrl)." }
 } else {
-    Write-Info "Lade ZIP-Archiv nach $InstallDir (ohne git) ..."
+    Write-Info "Downloading ZIP archive into $InstallDir (without git) ..."
     $tmpZip = Join-Path $env:TEMP "ai-limits-monitor-$PID.zip"
     $tmpDir = Join-Path $env:TEMP "ai-limits-monitor-$PID"
     try {
@@ -52,7 +52,7 @@ if ((Test-Path (Join-Path $InstallDir ".git")) -and (Get-Command git -ErrorActio
         if (Test-Path $tmpDir) { Remove-Item -Recurse -Force $tmpDir }
         Expand-Archive -Path $tmpZip -DestinationPath $tmpDir -Force
         $inner = Get-ChildItem $tmpDir -Directory | Select-Object -First 1
-        if (-not $inner) { Write-Err "Entpacktes Archiv ist leer." }
+        if (-not $inner) { Write-Err "Extracted archive is empty." }
         if (Test-Path $InstallDir) { Remove-Item -Recurse -Force $InstallDir }
         Move-Item -Path $inner.FullName -Destination $InstallDir
     } finally {
@@ -64,14 +64,14 @@ if ((Test-Path (Join-Path $InstallDir ".git")) -and (Get-Command git -ErrorActio
 Set-Location $InstallDir
 
 # 3. Auto-detect local CLI tokens (Claude Code, Codex, Gemini, Kimi, Grok)
-Write-Info "Suche lokale CLI-Anmeldungen (inkl. Windows Credential Manager) ..."
+Write-Info "Scanning for local CLI sign-ins (including Windows Credential Manager) ..."
 try {
     & $PyCmd @PyPrefix setup_monitor.py --yes --keyring
 } catch {
-    Write-Warn "Hinweis bei Token-Erkennung – Anbieter koennen jederzeit unter http://127.0.0.1:$Port/settings verwaltet werden."
+    Write-Warn "Auto-detection reported a notice - you can manage providers anytime at http://127.0.0.1:$Port/settings"
 }
 
 # 4. Start server & open Leitstand in default browser
 # (mac_server.py automatically detects an already-running instance or switches to the next free port 8080..8099)
-Write-Info "Starte AI Limits Monitor (automatische Portwahl ab $Port) ..."
+Write-Info "Starting AI Limits Dashboard (auto-selecting free port from $Port) ..."
 & $PyCmd @PyPrefix mac_server.py --open

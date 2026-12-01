@@ -530,6 +530,10 @@ def start_web_server(get_state_fn, update_config_fn, handle_action_fn, save_limi
             active_port = self.server.server_port
             if host in (f"localhost:{active_port}", f"127.0.0.1:{active_port}"):
                 return f"http://{host}"
+            # Allow Docker / port-forwarded loopback access (e.g. -p 9000:8080)
+            host_only, _, host_port = host.partition(":")
+            if host_only in ("localhost", "127.0.0.1") and (not host_port or host_port.isdigit()):
+                return f"http://{host}"
             if public_origin and (host == public.netloc.lower() or xf_host == public.netloc.lower()):
                 return public_origin
             if host in allowed_hosts:

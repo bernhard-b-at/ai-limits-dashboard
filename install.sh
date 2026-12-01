@@ -24,42 +24,42 @@ for cand in python3 python; do
 done
 
 if [ -z "$PYTHON_BIN" ]; then
-  warn "Python 3.10 oder neuer wurde nicht gefunden."
+  warn "Python 3.10 or newer was not found."
   case "$(uname -s)" in
-    Darwin) warn "Installiere Python mit: brew install python3  (oder von https://www.python.org/downloads/)" ;;
-    Linux)  warn "Installiere Python mit: sudo apt update && sudo apt install -y python3" ;;
+    Darwin) warn "Install Python via: brew install python3  (or from https://www.python.org/downloads/)" ;;
+    Linux)  warn "Install Python via: sudo apt update && sudo apt install -y python3" ;;
   esac
-  error "Abbruch: Python 3.10+ erforderlich."
+  error "Aborted: Python 3.10+ is required."
 fi
-info "Verwende Python: $("$PYTHON_BIN" --version)"
+info "Using Python: $("$PYTHON_BIN" --version)"
 
 # 2. Download or update repository (git preferred, curl/tar fallback if git missing)
 if [ -d "$INSTALL_DIR/.git" ] && command -v git >/dev/null 2>&1; then
-  info "Aktualisiere bestehende Installation in $INSTALL_DIR ..."
-  git -C "$INSTALL_DIR" pull --ff-only origin "$BRANCH" || warn "Git-Update uebersprungen (lokale Aenderungen?)."
+  info "Updating existing installation in $INSTALL_DIR ..."
+  git -C "$INSTALL_DIR" pull --ff-only origin "$BRANCH" || warn "Git update skipped (local modifications?)."
 elif command -v git >/dev/null 2>&1; then
-  info "Lade AI Limits Monitor nach $INSTALL_DIR ..."
+  info "Cloning AI Limits Dashboard into $INSTALL_DIR ..."
   rm -rf "$INSTALL_DIR"
-  git clone --depth 1 --branch "$BRANCH" "$REPO_URL.git" "$INSTALL_DIR" || error "Download via git fehlgeschlagen ($REPO_URL)."
+  git clone --depth 1 --branch "$BRANCH" "$REPO_URL.git" "$INSTALL_DIR" || error "git clone failed ($REPO_URL)."
 elif command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1; then
-  info "Lade Archiv nach $INSTALL_DIR (ohne git) ..."
+  info "Downloading archive into $INSTALL_DIR (without git) ..."
   TMP_TGZ="$(mktemp)"
   trap 'rm -f "$TMP_TGZ"' EXIT
-  curl -fsSL "$REPO_URL/archive/refs/heads/$BRANCH.tar.gz" -o "$TMP_TGZ" || error "Archiv-Download fehlgeschlagen."
+  curl -fsSL "$REPO_URL/archive/refs/heads/$BRANCH.tar.gz" -o "$TMP_TGZ" || error "Archive download failed."
   rm -rf "$INSTALL_DIR"
   mkdir -p "$INSTALL_DIR"
-  tar -xzf "$TMP_TGZ" --strip-components=1 -C "$INSTALL_DIR" || error "Entpacken fehlgeschlagen."
+  tar -xzf "$TMP_TGZ" --strip-components=1 -C "$INSTALL_DIR" || error "Archive extraction failed."
 else
-  error "Weder git noch curl+tar gefunden. Bitte installiere git oder curl."
+  error "Neither git nor curl+tar found. Please install git or curl."
 fi
 
 cd "$INSTALL_DIR"
 
 # 3. Auto-detect local CLI tokens (Claude Code, Codex, Antigravity/Gemini, Kimi, Grok)
 SETUP_ARGS=(--yes --keyring)
-info "Suche lokale CLI-Anmeldungen (Claude, Codex, Gemini, Kimi, Grok) ..."
+info "Scanning for local CLI sign-ins (Claude, Codex, Gemini, Kimi, Grok) ..."
 if ! "$PYTHON_BIN" setup_monitor.py "${SETUP_ARGS[@]}"; then
-  warn "Automatische Token-Erkennung meldete einen Hinweis - du kannst Anbieter jederzeit unter http://127.0.0.1:$PORT/settings hinzufuegen."
+  warn "Auto-detection reported a notice — you can configure providers anytime at http://127.0.0.1:$PORT/settings"
 fi
 
 # 4. Start server (mac_server.py automatically detects running instances or picks next free port 8080..8099)
@@ -68,5 +68,5 @@ if [ "$(uname -s)" = "Darwin" ] || [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISP
   SERVER_ARGS+=(--open)
 fi
 
-info "Starte AI Limits Monitor (automatische Portwahl ab $PORT) ..."
+info "Starting AI Limits Dashboard (auto-selecting free port from $PORT) ..."
 exec "$PYTHON_BIN" mac_server.py "${SERVER_ARGS[@]}"

@@ -30,6 +30,17 @@ curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/m
 irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/main/install.ps1 | iex
 ```
 
+> **Lieber erst in den Code schauen?** Einfach manuell klonen und starten:
+> ```bash
+> git clone https://github.com/bernhard-b-at/ai-limits-dashboard.git
+> cd ai-limits-dashboard && python3 setup_monitor.py --keyring --start
+> ```
+
+### Funktionsweise & Hinweise
+
+- **Inoffizielle Endpunkte:** Da die meisten KI-Anbieter noch keine offiziellen Abo-Quota-APIs anbieten, fragt dieses Tool lokal dieselben internen Endpunkte ab wie die jeweiligen CLIs (Claude Code, Codex, Gemini CLI, Kimi, Grok). Diese Schnittstellen sind inoffiziell, können sich jederzeit ändern und werden auf eigene Verantwortung genutzt.
+- **Standalone-Pi (`--owned-oauth`) & rotierende Refresh-Tokens:** Einige Anbieter (u. a. Anthropic und OpenAI) entwerten alte Refresh-Tokens bei der Erneuerung. Wird derselbe Login gleichzeitig auf PC/Mac und einem eigenständigen Pi genutzt, kann ein Refresh das andere Gerät abmelden. Für 24/7-Pi-Setups empfiehlt sich daher entweder der **LAN-Upstream-Modus** (`AI_LIMITS_UPSTREAM_URL`) oder ein eigener Login für den Pi.
+
 ### Welches Setup passt zu dir?
 
 | Szenario | Wie es funktioniert | CLIs am Zielgerät nötig? |
