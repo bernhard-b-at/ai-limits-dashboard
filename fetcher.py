@@ -262,6 +262,8 @@ def _fetch_single_claude(cred_path):
         data = _call(oauth["accessToken"])
     except urllib.error.HTTPError as e:
         if e.code == 401:
+            if cred.get(SOURCE_FIELD):
+                return None, "CLI token expired"
             try:
                 if _refresh_claude_token(cred, cred_path):
                     data = _call(cred["claudeAiOauth"]["accessToken"])

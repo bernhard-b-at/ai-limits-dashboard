@@ -40,6 +40,9 @@ function localizedStatus(value) {
   })[raw];
   if (exact) return exact;
   if (!raw) return tr('no_data');
+  if (low.includes('cli token expired')) {
+    return isDe ? 'CLI öffnen (Token abgelaufen)' : 'Open CLI to refresh token';
+  }
   if (low.includes('429') || low.includes('rate limit') || low.includes('cooldown')) {
     return isDe ? 'Rate-Limit · wartet…' : 'Rate limit · waiting…';
   }
