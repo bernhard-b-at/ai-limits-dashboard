@@ -22,12 +22,12 @@ Melde dich zuerst wie gewohnt in deinen KI-CLIs an (z. B. Claude Code, Codex, Ge
 
 **macOS / Linux / Raspberry Pi:**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.0.2/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.0.3/install.sh | bash
 ```
 
 **Windows (PowerShell):**
 ```powershell
-irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.0.2/install.ps1 | iex
+irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.0.3/install.ps1 | iex
 ```
 
 > **Lieber erst in den Code schauen?** Einfach manuell klonen und starten:

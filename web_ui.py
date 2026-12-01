@@ -234,7 +234,7 @@ html[dir=rtl] .provider-row { direction: rtl; }
       <label class="inline" data-pi hidden><input type="checkbox" id="cfg_night" onchange="saveCfg()"> <span data-text="night"></span></label>
       <label data-pi hidden><span data-text="carousel_interval"></span><input type="number" id="cfg_carousel" min="3" max="120" onchange="saveCfg()"></label>
       <label><span data-text="threshold"></span><input type="number" id="cfg_alert" min="50" max="99" onchange="saveCfg()"></label>
-      <label><span data-text="poll_interval"></span><input type="number" id="cfg_poll" min="30" max="3600" onchange="saveCfg()"></label>
+      <label><span data-text="poll_interval"></span><input type="number" id="cfg_poll" min="120" max="3600" onchange="saveCfg()"></label>
       <label data-pi hidden><span data-text="night_start"></span><input type="number" id="cfg_nstart" min="0" max="23" onchange="saveCfg()"></label>
       <label data-pi hidden><span data-text="night_end"></span><input type="number" id="cfg_nend" min="0" max="23" onchange="saveCfg()"></label>
       <label data-pi hidden><span data-text="brightness"></span><input type="number" id="cfg_nbright" min="10" max="100" onchange="saveCfg()"></label>
@@ -273,7 +273,7 @@ async function refresh() {
     syncLanguage(cfg);
     paintProviderSettings(cfg.enabled_providers);
     document.querySelectorAll('[data-pi]').forEach(el => { el.hidden = !data.pi_display; });
-    document.getElementById('cfg_poll').min = data.pi_display ? 60 : 30;
+    document.getElementById('cfg_poll').min = 120;
 
     const badge = document.getElementById('modeBadge');
     const hasLive = data.data_source === 'live';

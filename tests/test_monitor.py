@@ -106,7 +106,10 @@ class StorageTests(TestCase):
         self.assertEqual(local_data.read_json(source), original)
         original["claudeAiOauth"]["accessToken"] = "rotated-value"
         source.write_text(json.dumps(original), encoding="utf-8")
-        self.assertEqual(oauth_import.read_credential(target), {"claudeAiOauth": {"accessToken": "rotated-value"}})
+        self.assertEqual(
+            oauth_import.read_credential(target),
+            {"claudeAiOauth": {"accessToken": "rotated-value"}, oauth_import.SOURCE_FIELD: str(source.resolve())},
+        )
         source.unlink()
         self.assertIsNone(oauth_import.read_credential(target))
 
@@ -221,3 +224,18 @@ class WebTests(TestCase):
             })[0],
             403,
         )
+
+    def test_cli_linked_credential_preserves_source_and_skips_refresh(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "cli_creds.json"
+            mon = Path(td) / "claude_credentials.json"
+            src.write_text(json.dumps({"claudeAiOauth": {"accessToken": "tok-live", "refreshToken": "rt-secret"}}), encoding="utf-8")
+            mon.write_text(json.dumps({"claudeAiOauth": {"accessToken": "old"}, fetcher.SOURCE_FIELD: str(src)}), encoding="utf-8")
+            loaded = fetcher.read_credential(mon)
+            self.assertEqual(loaded["claudeAiOauth"]["accessToken"], "tok-live")
+            self.assertEqual(loaded.get(fetcher.SOURCE_FIELD), str(src))
+            # Even if a refresh token were injected into a CLI-linked dict, refresh must refuse to run
+            loaded["claudeAiOauth"]["refreshToken"] = "rt-injected"
+            with mock.patch.object(fetcher, "_http_json") as http_mock:
+                self.assertFalse(fetcher._refresh_claude_token_locked(loaded, mon))
+                http_mock.assert_not_called()

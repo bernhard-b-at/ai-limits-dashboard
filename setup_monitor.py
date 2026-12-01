@@ -120,7 +120,7 @@ def discover(paths, explicit, owned, selected, keychain):
             path = (owned.get(slot) or explicit[slot]).expanduser().resolve()
             tokens = normalize_oauth(slot, local_data.read_json(path), include_refresh=slot in owned)
             if tokens is None:
-                raise ValueError(f"{SLOT_NAMES[slot]}: keine verwendbaren OAuth-Daten in der angegebenen Datei")
+                raise ValueError(f"{SLOT_NAMES[slot]}: no usable OAuth data found in the specified file")
             found[slot] = (path, tokens)
             continue
         if keychain:

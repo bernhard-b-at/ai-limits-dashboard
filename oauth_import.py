@@ -155,11 +155,17 @@ def read_credential(path):
     if not isinstance(source, str):
         return value
     if source == "keyring:agy-gemini":
-        return normalize_oauth("gemini", read_agy_gemini_keyring()) or value
+        res = normalize_oauth("gemini", read_agy_gemini_keyring()) or value
+        if isinstance(res, dict):
+            res[SOURCE_FIELD] = source
+        return res
     slot = next((slot for slot, filename in OAUTH_FILES.items() if filename == Path(path).name), None)
     source_path = Path(source)
     if slot is None or not source_path.is_absolute():
         return None
     # Reload access tokens after the owning CLI rotates them. A CLI logout or
     # removed source also disables its monitor copy.
-    return normalize_oauth(slot, read_json(source_path))
+    res = normalize_oauth(slot, read_json(source_path))
+    if isinstance(res, dict):
+        res[SOURCE_FIELD] = source
+    return res

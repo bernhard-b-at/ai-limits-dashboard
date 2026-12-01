@@ -3,7 +3,7 @@
 $ErrorActionPreference = "Stop"
 
 $RepoUrl    = if ($env:AI_LIMITS_REPO_URL)    { $env:AI_LIMITS_REPO_URL }    else { "https://github.com/bernhard-b-at/ai-limits-dashboard" }
-$Branch     = if ($env:AI_LIMITS_BRANCH)      { $env:AI_LIMITS_BRANCH }      else { "v1.0.2" }
+$Branch     = if ($env:AI_LIMITS_BRANCH)      { $env:AI_LIMITS_BRANCH }      else { "v1.0.3" }
 $InstallDir = if ($env:AI_LIMITS_INSTALL_DIR) { $env:AI_LIMITS_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "ai-limits-monitor-app" }
 $Port       = if ($env:AI_LIMITS_PORT)        { [int]$env:AI_LIMITS_PORT }   else { 8080 }
 

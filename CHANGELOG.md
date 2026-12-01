@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.3 — Active CLI Refresh Guard, Settings Min-Interval Sync & Final i18n Cleanup
+
+- **Active CLI Refresh Guard (`oauth_import.py`):** `read_credential()` now preserves `_ai_limits_source` on reloaded CLI-linked credentials so the monitor's refresh guard actively blocks refresh attempts even if a refresh token is present (verified by new unit test `test_cli_linked_credential_preserves_source_and_skips_refresh`).
+- **Settings UI Poll Minimum:** Synced `cfg_poll` HTML `min="120"` and JS minimum (`120`) in `web_ui.py` with the server-side 120s minimum.
+- **Final English Cleanup:** Translated remaining German error in `setup_monitor.py:123` and Gemini comment in `fetcher.py:837`.
+
 ## v1.0.2 — Honest User-Agent, Gentle Polling & CLI-Safe Token Refresh
 
 - **Honest `User-Agent`:** Replaced spoofed CLI User-Agent headers with a configurable `ai-limits-dashboard/1.0` User-Agent (`AI_LIMITS_USER_AGENT`) across Claude, Codex, Kimi, Grok, and GLM (verified live against all providers).

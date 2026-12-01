@@ -834,8 +834,8 @@ def fetch_gemini():
         except Exception:
             pass
 
-    # Der 'aidev_client'-User-Agent entscheidet serverseitig, welche Quota-
-    # Gruppen zurueckkommen. Ohne ihn fehlt die Gemini-Gruppe.
+    # Server-side quota grouping depends on the 'aidev_client' token in the User-Agent;
+    # without it, the Gemini quota group is omitted from the response.
     UA = ("antigravity/cli/1.5.19 (aidev_client; os_type=linux; "
           "arch=arm64; cl=1031513713; auth_method=consumer)")
 
