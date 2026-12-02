@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.1.1 — Strict `0700` Secrets Directory Fix & Opt-In Pi Kiosk Mode
+
+- **Fix Fresh-Install `secrets/` Permissions (`setup_monitor.py`):** `auto_discover_and_import()` now creates `DATA_DIR` and `SECRETS_DIR` via `local_data.private_directory()` (`0700`) instead of `mkdir()` (`0755`), preventing `local storage unavailable` errors on Linux/macOS/Docker when adding accounts after running Auto-Detect on a brand-new installation.
+- **Opt-In Raspberry Pi DSI/HDMI Kiosk (`install.sh`):** Fullscreen Chromium Wayland Kiosk is now opt-in via `AI_LIMITS_KIOSK=1` so running `install.sh` on a normal Raspberry Pi desktop no longer takes over the screen unexpectedly (3.2″ SPI framebuffer displays continue to auto-launch `monitor.py`).
+- **POSIX Regression Test Coverage (`tests/test_monitor.py`):** Fixed `MultiAccountTests` `0700` directory setup on POSIX and added `test_discover_on_fresh_dir_then_add_extra_account` verifying fresh-directory discovery followed by saving an extra account (24/24 tests verified on both Windows and POSIX).
+
 ## v1.1.0 — Unlimited Multi-Account Auto-Discovery, Flexible N-Account Grid & Touchscreen Swipe
 
 - **Unlimited Accounts per Provider (1..N):** All 6 providers (`Claude`, `GPT/Codex`, `Gemini`, `Kimi`, `GLM`, `Grok`) now support arbitrary numbers of accounts via `secrets/accounts.json` while remaining 100% backwards-compatible with existing single- and dual-account setups.

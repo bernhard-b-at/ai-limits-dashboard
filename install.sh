@@ -4,7 +4,7 @@
 set -euo pipefail
 
 REPO_URL="${AI_LIMITS_REPO_URL:-https://github.com/bernhard-b-at/ai-limits-dashboard}"
-BRANCH="${AI_LIMITS_BRANCH:-v1.1.0}"
+BRANCH="${AI_LIMITS_BRANCH:-v1.1.1}"
 INSTALL_DIR="${AI_LIMITS_INSTALL_DIR:-$HOME/.ai-limits-monitor}"
 PORT="${AI_LIMITS_PORT:-8080}"
 
@@ -92,33 +92,37 @@ if [ "$IS_SMALL_SPI_FB" -eq 1 ]; then
   exec "$PYTHON_BIN" monitor.py
 fi
 
-# 4b. Raspberry Pi with DSI / HDMI touchscreen (e.g. 4.3" 800x480 IPS) -> launch Chromium Wayland Kiosk
+# 4b. Raspberry Pi with DSI / HDMI touchscreen -> opt-in Chromium Wayland Kiosk (set AI_LIMITS_KIOSK=1)
 CHROMIUM_BIN="$(command -v chromium || command -v chromium-browser || true)"
 if [ "$IS_PI" -eq 1 ] && [ "$HAS_DSI_OR_HDMI" -eq 1 ] && [ -n "$CHROMIUM_BIN" ]; then
-  KIOSK_URL="${AI_LIMITS_KIOSK_URL:-http://127.0.0.1:$PORT/leitstand}"
-  info "Detected Raspberry Pi DSI/HDMI display — configuring fullscreen Wayland Kiosk ($KIOSK_URL)..."
-  "$PYTHON_BIN" mac_server.py >/tmp/ai-limits-server.log 2>&1 &
-  for _ in $(seq 1 15); do
-    curl -sf --max-time 2 "http://127.0.0.1:$PORT/api/state" >/dev/null 2>&1 && break
-    sleep 1
-  done
-  exec "$CHROMIUM_BIN" \
-    --kiosk \
-    --user-data-dir="$HOME/.config/chromium-kiosk" \
-    --password-store=basic \
-    --ozone-platform=wayland \
-    --noerrdialogs \
-    --disable-infobars \
-    --disable-session-crashed-bubble \
-    --no-first-run \
-    --disable-features=TranslateUI \
-    --autoplay-policy=no-user-gesture-required \
-    --check-for-update-interval=31536000 \
-    --touch-events=enabled \
-    --enable-features=OverlayScrollbar \
-    --disable-pinch \
-    --overscroll-history-navigation=0 \
-    "$KIOSK_URL"
+  if [ "${AI_LIMITS_KIOSK:-0}" = "1" ]; then
+    KIOSK_URL="${AI_LIMITS_KIOSK_URL:-http://127.0.0.1:$PORT/leitstand}"
+    info "Launching fullscreen Wayland Kiosk ($KIOSK_URL)..."
+    "$PYTHON_BIN" mac_server.py >/tmp/ai-limits-server.log 2>&1 &
+    for _ in $(seq 1 15); do
+      curl -sf --max-time 2 "http://127.0.0.1:$PORT/api/state" >/dev/null 2>&1 && break
+      sleep 1
+    done
+    exec "$CHROMIUM_BIN" \
+      --kiosk \
+      --user-data-dir="$HOME/.config/chromium-kiosk" \
+      --password-store=basic \
+      --ozone-platform=wayland \
+      --noerrdialogs \
+      --disable-infobars \
+      --disable-session-crashed-bubble \
+      --no-first-run \
+      --disable-features=TranslateUI \
+      --autoplay-policy=no-user-gesture-required \
+      --check-for-update-interval=31536000 \
+      --touch-events=enabled \
+      --enable-features=OverlayScrollbar \
+      --disable-pinch \
+      --overscroll-history-navigation=0 \
+      "$KIOSK_URL"
+  else
+    info "Tip: Raspberry Pi DSI/HDMI display detected — re-run with AI_LIMITS_KIOSK=1 for fullscreen Chromium Kiosk."
+  fi
 fi
 
 # 4c. Standard desktop / server start (mac_server.py automatically picks next free port 8080..8099)

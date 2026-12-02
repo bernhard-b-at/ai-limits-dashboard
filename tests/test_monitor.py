@@ -248,9 +248,27 @@ class MultiAccountTests(TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.home = self.root / "home"
-        self.secrets = self.root / "secrets"
+        self.data_dir = self.root / "data"
+        self.secrets = self.data_dir / "secrets"
         self.home.mkdir()
-        self.secrets.mkdir()
+
+    def test_discover_on_fresh_dir_then_add_extra_account(self):
+        """Regression test: running auto-discover on a brand-new DATA_DIR must create 0700 secrets/ and allow saving accounts."""
+        import setup_monitor
+        self.assertFalse(self.data_dir.exists())
+        self.assertFalse(self.secrets.exists())
+        with mock.patch.object(local_data, "DATA_DIR", self.data_dir), \
+             mock.patch.object(local_data, "SECRETS_DIR", self.secrets), \
+             mock.patch.object(fetcher, "SECRETS_DIR", self.secrets), \
+             mock.patch.object(fetcher, "ACCOUNTS_PATH", self.secrets / "accounts.json"):
+            res = setup_monitor.auto_discover_and_import(home=self.home)
+            self.assertEqual(res, [])
+            self.assertTrue(self.secrets.is_dir())
+            if os.name == "posix":
+                self.assertEqual(self.secrets.stat().st_mode & 0o077, 0)
+            entry = fetcher.add_extra_account("glm", "Fresh Client", api_key="k-fresh")
+            self.assertEqual(entry["label"], "Fresh Client")
+            self.assertEqual(len(fetcher.load_extra_accounts("glm")), 1)
 
     def test_auto_discovery_finds_many_profiles_and_deduplicates(self):
         import setup_monitor
@@ -272,7 +290,8 @@ class MultiAccountTests(TestCase):
                 "access_token": tok, "expiry_date": 9999999999999
             }), encoding="utf-8")
 
-        with mock.patch.object(local_data, "SECRETS_DIR", self.secrets), \
+        with mock.patch.object(local_data, "DATA_DIR", self.data_dir), \
+             mock.patch.object(local_data, "SECRETS_DIR", self.secrets), \
              mock.patch.object(fetcher, "SECRETS_DIR", self.secrets), \
              mock.patch.object(fetcher, "ACCOUNTS_PATH", self.secrets / "accounts.json"):
             res = setup_monitor.auto_discover_and_import(home=self.home)
@@ -285,7 +304,11 @@ class MultiAccountTests(TestCase):
             self.assertEqual(len(extras), 2)  # 3rd Claude + 2nd Gemini in accounts.json
 
     def test_add_remove_extra_accounts_and_multi_glm_fetch(self):
-        with mock.patch.object(fetcher, "SECRETS_DIR", self.secrets), \
+        self.data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.secrets.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with mock.patch.object(local_data, "DATA_DIR", self.data_dir), \
+             mock.patch.object(local_data, "SECRETS_DIR", self.secrets), \
+             mock.patch.object(fetcher, "SECRETS_DIR", self.secrets), \
              mock.patch.object(fetcher, "ACCOUNTS_PATH", self.secrets / "accounts.json"), \
              mock.patch.object(fetcher, "KEYS_PATH", str(self.secrets / "keys.json")):
             e1 = fetcher.add_extra_account("glm", "Client A", api_key="k1")

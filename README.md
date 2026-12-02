@@ -22,12 +22,12 @@ Sign in to the AI CLIs you already use (Claude Code, Codex, Gemini CLI, Kimi, Gr
 
 **macOS / Linux / Raspberry Pi:**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.1.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.1.1/install.sh | bash
 ```
 
 **Windows (PowerShell):**
 ```powershell
-irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.1.0/install.ps1 | iex
+irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.1.1/install.ps1 | iex
 ```
 
 > **Prefer to inspect before running?** Clone and run manually instead:
@@ -57,7 +57,7 @@ irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.1.0/i
 | Windows | `py -3 setup_monitor.py --keyring --start` |
 | Linux / Raspberry Pi OS | `python3 setup_monitor.py --start` |
 | Raspberry Pi with 3.2″ SPI Display (`320×240`) | `python3 setup_monitor.py --pi-display` *(auto-detected by `install.sh`)* |
-| Raspberry Pi with 4.3″–7″ DSI/HDMI Touch (`800×480+`) | Auto-detected by `install.sh` (launches Chromium Wayland Kiosk; set `AI_LIMITS_KIOSK_URL` to point to a LAN server) |
+| Raspberry Pi with 4.3″–7″ DSI/HDMI Touch (`800×480+`) | Opt-in via `AI_LIMITS_KIOSK=1` with `install.sh` (launches Chromium Wayland Kiosk; set `AI_LIMITS_KIOSK_URL` to point to a LAN server) |
 
 Manual server start: `python3 mac_server.py --open` (Windows: `py -3 mac_server.py --open`).
 If port `8080` is occupied by another app, the server automatically falls back to the next free port (`8081`–`8099`). If another instance of AI Limits Monitor is already running, it opens that running instance directly. Set `AI_LIMITS_PORT` to pin a specific port.

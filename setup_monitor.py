@@ -243,7 +243,8 @@ def scan_cli_profiles(home=None):
 def auto_discover_and_import(home=None, keychain=False):
     """One-click Omi-proof auto-discovery: scans CLI logins (1..N per provider) and registers any new accounts."""
     secrets_dir = local_data.SECRETS_DIR
-    secrets_dir.mkdir(parents=True, exist_ok=True)
+    local_data.private_directory(local_data.DATA_DIR)
+    local_data.private_directory(secrets_dir)
     accounts_path = secrets_dir / ACCOUNTS_PATH_NAME
     existing_accounts = local_data.read_json(accounts_path)
     if not isinstance(existing_accounts, list):
