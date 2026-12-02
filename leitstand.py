@@ -505,14 +505,10 @@ LEITSTAND_HTML = """<!DOCTYPE html>
   .tl-day-lbl { position: absolute; top: calc(50% - 1.55vh); transform: translateX(4px); font-size: 0.68vw; color: #6e5b3f; font-weight: 700; white-space: nowrap; pointer-events: none; }
   .tl-pin { position: absolute; top: 50%; transform: translate(-50%, -50%); z-index: 5; }
   .tl-dot { width: 0.62vw; height: 0.62vw; border-radius: 50%; position: relative; z-index: 6; }
-  .tl-stem { position: absolute; left: 50%; transform: translateX(-50%); width: 1px; height: 1.55vh; opacity: 0.55; }
-  .tl-pin.up .tl-stem { bottom: 50%; }
-  .tl-pin.down .tl-stem { top: 50%; }
-  .tl-card { position: absolute; display: flex; align-items: center; gap: 0.42vw; white-space: nowrap; pointer-events: none; }
-  .tl-pin.up .tl-card { bottom: calc(50% + 1.55vh); }
-  .tl-pin.down .tl-card { top: calc(50% + 1.55vh); }
-  .tl-card.align-left { left: -0.3vw; }
-  .tl-card.align-right { right: -0.3vw; flex-direction: row-reverse; text-align: right; }
+  .tl-links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; overflow: visible; }
+  .tl-card { position: absolute; display: flex; align-items: center; gap: 0.42vw; white-space: nowrap; pointer-events: none; z-index: 6; }
+  .tl-card.up { bottom: calc(50% + 1.55vh); }
+  .tl-card.down { top: calc(50% + 1.55vh); }
   .tl-icon {
     width: 1.45vw; height: 1.45vw; border-radius: 0.32vw; flex-shrink: 0;
     background: #0c0a08; border: 1px solid #352a1b; display: flex; align-items: center; justify-content: center;
@@ -1306,43 +1302,61 @@ function paintTimeline(items, nowSec) {
     nextEl.textContent = '–';
   }
 
-  let lastUpEnd = -100, lastDownEnd = -100;
-  const CARD_W = 13.5;
-  for (let idx = 0; idx < evs.length; idx++) {
-    const ev = evs[idx];
-    const col = colForPct(ev.tlPct);
-    const alignCls = ev.xPct > 80 ? 'align-right' : 'align-left';
-    const naturalStart = alignCls === 'align-right' ? (ev.xPct - CARD_W) : ev.xPct;
-    let side = (idx % 2 === 0) ? 'up' : 'down';
-    const upFree = naturalStart >= lastUpEnd + 1.0;
-    const downFree = naturalStart >= lastDownEnd + 1.0;
-    if (side === 'up' && !upFree && downFree) side = 'down';
-    else if (side === 'down' && !downFree && upFree) side = 'up';
+  // 2-row interval relaxation solver: guarantees ZERO overlap across full 0%..100% axis
+  const CARD_W = 14.5;
+  const GAP = 1.2;
+  const rows = { up: [], down: [] };
+  evs.forEach((ev, idx) => {
+    const side = (idx % 2 === 0) ? 'up' : 'down';
+    const idealX = Math.max(0.5, Math.min(99.5 - CARD_W, ev.xPct - CARD_W * 0.25));
+    rows[side].push({ ev, side, x: idealX });
+  });
 
-    let shiftPct = 0;
-    if (side === 'up') {
-      if (naturalStart < lastUpEnd + 1.0) shiftPct = (lastUpEnd + 1.0) - naturalStart;
-      lastUpEnd = naturalStart + shiftPct + CARD_W;
-    } else {
-      if (naturalStart < lastDownEnd + 1.0) shiftPct = (lastDownEnd + 1.0) - naturalStart;
-      lastDownEnd = naturalStart + shiftPct + CARD_W;
+  const relaxRow = (list) => {
+    if (!list.length) return;
+    // Forward pass (left -> right)
+    list[0].x = Math.max(0.5, Math.min(99.5 - CARD_W, list[0].x));
+    for (let i = 1; i < list.length; i++) {
+      const minX = list[i - 1].x + CARD_W + GAP;
+      if (list[i].x < minX) list[i].x = minX;
     }
+    // Backward pass (right -> left) to keep every card inside [0.5%, 99.5%]
+    const last = list.length - 1;
+    if (list[last].x + CARD_W > 99.5) list[last].x = 99.5 - CARD_W;
+    for (let i = last - 1; i >= 0; i--) {
+      const maxX = list[i + 1].x - CARD_W - GAP;
+      if (list[i].x > maxX) list[i].x = maxX;
+    }
+    if (list[0].x < 0.5) {
+      const shift = 0.5 - list[0].x;
+      for (const item of list) item.x += shift;
+    }
+  };
+  relaxRow(rows.up);
+  relaxRow(rows.down);
 
-    const shiftStyle = (shiftPct > 0.2 && alignCls === 'align-left') ? `style="left:${shiftPct.toFixed(1)}vw"` : '';
+  const placed = [...rows.up, ...rows.down];
+  let svgLines = '';
+  let pinsHtml = '';
+  let cardsHtml = '';
+  for (const item of placed) {
+    const { ev, side, x } = item;
+    const col = colForPct(ev.tlPct);
     const winCls = ev.tlWin === '5h' ? 'w5' : 'w7';
-    html += `
-      <div class="tl-pin ${side}" style="left:${ev.xPct.toFixed(2)}%">
-        <div class="tl-dot" style="background:${col};box-shadow:0 0 8px ${col}"></div>
-        <div class="tl-stem" style="background:${col}"></div>
-        <div class="tl-card ${alignCls}" ${shiftStyle}>
-          <div class="tl-icon">${svgIcon(ev.id)}</div>
-          <div class="tl-txt">
-            <div class="tl-line1">${escapeHtml(ev.name)}<span class="tl-win ${winCls}">${ev.tlWin}</span><span class="tl-time" style="color:${col}">${escapeHtml(fmtTlTime(ev.tlAt))}</span></div>
-            <div class="tl-line2">${escapeHtml(fmtTlRel(ev.tlRst))}</div>
-          </div>
+    const anchorX = Math.max(x + 1.0, Math.min(x + CARD_W - 1.0, ev.xPct));
+    const y2 = side === 'up' ? 32 : 68;
+    svgLines += `<line x1="${ev.xPct.toFixed(2)}" y1="50" x2="${anchorX.toFixed(2)}" y2="${y2}" stroke="${col}" stroke-opacity="0.55" stroke-width="0.16" vector-effect="non-scaling-stroke"/>`;
+    pinsHtml += `<div class="tl-pin ${side}" style="left:${ev.xPct.toFixed(2)}%"><div class="tl-dot" style="background:${col};box-shadow:0 0 8px ${col}"></div></div>`;
+    cardsHtml += `
+      <div class="tl-card ${side}" style="left:${x.toFixed(2)}%">
+        <div class="tl-icon">${svgIcon(ev.id)}</div>
+        <div class="tl-txt">
+          <div class="tl-line1">${escapeHtml(ev.name)}<span class="tl-win ${winCls}">${ev.tlWin}</span><span class="tl-time" style="color:${col}">${escapeHtml(fmtTlTime(ev.tlAt))}</span></div>
+          <div class="tl-line2">${escapeHtml(fmtTlRel(ev.tlRst))}</div>
         </div>
       </div>`;
   }
+  html += `<svg class="tl-links" viewBox="0 0 100 100" preserveAspectRatio="none">${svgLines}</svg>${pinsHtml}${cardsHtml}`;
   if (stage.getAttribute('data-tl') !== html) {
     stage.innerHTML = html;
     stage.setAttribute('data-tl', html);
