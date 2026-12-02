@@ -56,7 +56,8 @@ irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.0.3/i
 | macOS | `python3 mac_server.py --open` | Python 3.10+, alternativ `start_mac.command` per Doppelklick |
 | Windows | `py -3 mac_server.py --open` | Python 3.10+ mit Python Launcher, alternativ `python mac_server.py --open` |
 | Raspberry Pi OS / Linux | `python3 mac_server.py --open` | Python 3.10+ und ein Browser für `--open` |
-| Raspberry Pi mit SPI-Display | `python3 monitor.py` | Abschnitt zum Raspberry Pi unten |
+| Raspberry Pi mit 3.2″ SPI-Display (`320×240`) | `python3 monitor.py` | Automatisch von `install.sh` erkannt (Abschnitt zum Raspberry Pi unten) |
+| Raspberry Pi mit 4.3″–7″ DSI/HDMI-Touch (`800×480+`) | Automatisch via `install.sh` | Startet Chromium im Wayland-Vollbild-Kiosk (optional `AI_LIMITS_KIOSK_URL` für LAN-Server) |
 
 Der Server läuft lokal auf [127.0.0.1:8080](http://127.0.0.1:8080/). Den [Leitstand](http://127.0.0.1:8080/leitstand) kannst du auch im Browser-Kioskmodus verwenden. Ohne Zugangsdaten zeigt die App fehlende Daten an. In den Einstellungen kannst du den Demo-Modus mit Beispieldaten aktivieren. Mit `AI_LIMITS_PORT` lässt sich der Port ändern.
 

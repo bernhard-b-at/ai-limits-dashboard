@@ -64,7 +64,61 @@ if ! "$PYTHON_BIN" setup_monitor.py "${SETUP_ARGS[@]}"; then
   warn "Auto-detection reported a notice — you can configure providers anytime at http://127.0.0.1:$PORT/settings"
 fi
 
-# 4. Start server (mac_server.py automatically detects running instances or picks next free port 8080..8099)
+# 4. Detect Raspberry Pi display type (small SPI framebuffer vs DSI/HDMI Wayland Kiosk)
+IS_PI=0
+if [ -r /proc/device-tree/model ] && grep -qi "raspberry pi" /proc/device-tree/model 2>/dev/null; then
+  IS_PI=1
+fi
+
+HAS_DSI_OR_HDMI=0
+for st in /sys/class/drm/card*-DSI-*/status /sys/class/drm/card*-HDMI-*/status; do
+  if [ -r "$st" ] && grep -qx "connected" "$st" 2>/dev/null; then
+    HAS_DSI_OR_HDMI=1
+    break
+  fi
+done
+
+IS_SMALL_SPI_FB=0
+if [ "$IS_PI" -eq 1 ] && [ "$HAS_DSI_OR_HDMI" -eq 0 ] && [ -r /sys/class/graphics/fb0/virtual_size ]; then
+  FB_W="$(cut -d, -f1 /sys/class/graphics/fb0/virtual_size 2>/dev/null || echo 0)"
+  if [ "${FB_W:-0}" -gt 0 ] && [ "${FB_W:-0}" -le 480 ]; then
+    IS_SMALL_SPI_FB=1
+  fi
+fi
+
+# 4a. Small 3.2" SPI display (320x240) -> keep native framebuffer monitor.py path untouched
+if [ "$IS_SMALL_SPI_FB" -eq 1 ]; then
+  info "Detected Raspberry Pi SPI framebuffer display (${FB_W}px) — starting native SPI monitor..."
+  exec "$PYTHON_BIN" monitor.py
+fi
+
+# 4b. Raspberry Pi with DSI / HDMI touchscreen (e.g. 4.3" 800x480 IPS) -> launch Chromium Wayland Kiosk
+CHROMIUM_BIN="$(command -v chromium || command -v chromium-browser || true)"
+if [ "$IS_PI" -eq 1 ] && [ "$HAS_DSI_OR_HDMI" -eq 1 ] && [ -n "$CHROMIUM_BIN" ]; then
+  KIOSK_URL="${AI_LIMITS_KIOSK_URL:-http://127.0.0.1:$PORT/leitstand}"
+  info "Detected Raspberry Pi DSI/HDMI display — configuring fullscreen Wayland Kiosk ($KIOSK_URL)..."
+  "$PYTHON_BIN" mac_server.py >/tmp/ai-limits-server.log 2>&1 &
+  for _ in $(seq 1 15); do
+    curl -sf --max-time 2 "http://127.0.0.1:$PORT/api/state" >/dev/null 2>&1 && break
+    sleep 1
+  done
+  exec "$CHROMIUM_BIN" \
+    --kiosk \
+    --user-data-dir="$HOME/.config/chromium-kiosk" \
+    --password-store=basic \
+    --ozone-platform=wayland \
+    --noerrdialogs \
+    --disable-infobars \
+    --disable-session-crashed-bubble \
+    --no-first-run \
+    --disable-features=TranslateUI \
+    --autoplay-policy=no-user-gesture-required \
+    --check-for-update-interval=31536000 \
+    --touch-events=enabled \
+    "$KIOSK_URL"
+fi
+
+# 4c. Standard desktop / server start (mac_server.py automatically picks next free port 8080..8099)
 SERVER_ARGS=()
 if [ "$(uname -s)" = "Darwin" ] || [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
   SERVER_ARGS+=(--open)
