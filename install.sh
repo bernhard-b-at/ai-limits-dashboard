@@ -115,6 +115,9 @@ if [ "$IS_PI" -eq 1 ] && [ "$HAS_DSI_OR_HDMI" -eq 1 ] && [ -n "$CHROMIUM_BIN" ];
     --autoplay-policy=no-user-gesture-required \
     --check-for-update-interval=31536000 \
     --touch-events=enabled \
+    --enable-features=OverlayScrollbar \
+    --disable-pinch \
+    --overscroll-history-navigation=0 \
     "$KIOSK_URL"
 fi
 

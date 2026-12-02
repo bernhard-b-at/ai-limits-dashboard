@@ -39,7 +39,8 @@ LEITSTAND_HTML = """<!DOCTYPE html>
   #languagePicker { max-width: 10rem; background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:4px; padding:2px 6px; font:inherit; }
   html[dir=rtl] .main-split { direction:rtl; }
   .gauge-center, .clock, .cd { direction:ltr; }
-  html { width: 100%; height: 100%; background-color: #080705; }
+  html { width: 100%; height: 100%; background-color: #080705; scrollbar-width: none; -ms-overflow-style: none; }
+  html::-webkit-scrollbar, body::-webkit-scrollbar, .shell::-webkit-scrollbar { display: none; width: 0; height: 0; }
   body {
     position: fixed; inset: 0; width: 100%; height: 100%;
     background-color: #080705;
@@ -47,6 +48,7 @@ LEITSTAND_HTML = """<!DOCTYPE html>
     color: var(--text);
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace;
     overflow: hidden;
+    scrollbar-width: none; -ms-overflow-style: none;
   }
   .shell {
     display: grid;
@@ -54,6 +56,9 @@ LEITSTAND_HTML = """<!DOCTYPE html>
     height: 100%;
     padding: max(1.0vh, env(safe-area-inset-top)) max(1.5vw, env(safe-area-inset-right)) max(1.0vh, env(safe-area-inset-bottom)) max(1.5vw, env(safe-area-inset-left));
     gap: 1.1vh;
+    scrollbar-width: none; -ms-overflow-style: none;
+    user-select: none; -webkit-user-select: none;
+    touch-action: pan-y;
   }
   @media (max-aspect-ratio: 11/10) {
     .shell { grid-template-rows: auto 1fr auto auto; overflow-y: auto; }
@@ -1854,7 +1859,84 @@ function applyDeviceDisplayPrefs() {
   document.body.dataset.rot = String(rotPref);
 }
 
+function enableTouchSwipeScroll() {
+  const shell = document.querySelector('.shell');
+  if (!shell) return;
+  let dragging = false, moved = false, suppressClick = false;
+  let target = null, startX = 0, startY = 0, lastY = 0, startScroll = 0, vel = 0, raf = 0;
+
+  const findScrollable = (el) => {
+    let cur = el;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      const st = getComputedStyle(cur);
+      if ((st.overflowY === 'auto' || st.overflowY === 'scroll') && cur.scrollHeight > cur.clientHeight + 2) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    if (shell.scrollHeight > shell.clientHeight + 2) return shell;
+    const docEl = document.scrollingElement || document.documentElement;
+    return docEl.scrollHeight > docEl.clientHeight + 2 ? docEl : shell;
+  };
+
+  const axisDelta = (dx, dy) => {
+    const rot = document.body.dataset.rot || '0';
+    if (rot === '180') return -dy;
+    if (rot === '90') return dx;
+    if (rot === '270') return -dx;
+    return dy;
+  };
+
+  const glide = () => {
+    if (!target || Math.abs(vel) < 0.5) { raf = 0; return; }
+    target.scrollTop += vel;
+    vel *= 0.92;
+    raf = requestAnimationFrame(glide);
+  };
+
+  shell.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    if (e.target && e.target.closest('select, input, textarea')) return;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    target = findScrollable(e.target);
+    dragging = true;
+    moved = false;
+    vel = 0;
+    startX = e.clientX;
+    startY = e.clientY;
+    lastY = 0;
+    startScroll = target.scrollTop;
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!dragging || !target) return;
+    const d = axisDelta(e.clientX - startX, e.clientY - startY);
+    if (!moved && Math.abs(d) > 6) moved = true;
+    if (!moved) return;
+    const nextScroll = startScroll - d;
+    vel = (lastY - d) * 0.65;
+    lastY = d;
+    target.scrollTop = nextScroll;
+  }, { passive: true });
+
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    if (moved) {
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 120);
+      if (Math.abs(vel) > 1.2) raf = requestAnimationFrame(glide);
+    }
+  };
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+  shell.addEventListener('click', (e) => {
+    if (suppressClick) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+}
+
 applyDeviceDisplayPrefs();
+enableTouchSwipeScroll();
 updateTachoBtn();
 updateTlBtn();
 updateNotifBtn();

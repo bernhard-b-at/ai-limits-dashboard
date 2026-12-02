@@ -84,6 +84,8 @@ html[dir=rtl] .provider-row { direction: rtl; }
     --green: #30bc76;
   }
   * { box-sizing: border-box; }
+  html, body { scrollbar-width: none; -ms-overflow-style: none; }
+  html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; height: 0; }
   body {
     margin: 0; padding: 18px 16px 28px;
     background-color: var(--bg);
@@ -91,6 +93,7 @@ html[dir=rtl] .provider-row { direction: rtl; }
     color: var(--text);
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     max-width: 820px; margin-inline: auto; min-height: 100vh;
+    touch-action: pan-y;
   }
   h1 {
     font-size: 1.15rem; font-weight: 800; letter-spacing: 0.08em;
@@ -502,6 +505,45 @@ async function saveCfg() {
   } catch {}
   refresh();
 }
+
+(function enableSettingsSwipe() {
+  let dragging = false, moved = false, suppressClick = false, startY = 0, lastY = 0, startScroll = 0, vel = 0, raf = 0;
+  const glide = () => {
+    if (Math.abs(vel) < 0.5) { raf = 0; return; }
+    window.scrollBy(0, vel);
+    vel *= 0.92;
+    raf = requestAnimationFrame(glide);
+  };
+  document.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    if (e.target && e.target.closest('input, select, textarea')) return;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    dragging = true; moved = false; vel = 0; startY = e.clientY; lastY = 0; startScroll = window.scrollY;
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const d = e.clientY - startY;
+    if (!moved && Math.abs(d) > 6) moved = true;
+    if (!moved) return;
+    vel = (lastY - d) * 0.65;
+    lastY = d;
+    window.scrollTo(0, startScroll - d);
+  }, { passive: true });
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    if (moved) {
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 120);
+      if (Math.abs(vel) > 1.2) raf = requestAnimationFrame(glide);
+    }
+  };
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+  document.addEventListener('click', (e) => {
+    if (suppressClick) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+})();
 
 connectLanguagePicker(refresh);
 refresh();
