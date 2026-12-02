@@ -55,6 +55,7 @@ def private_directory(path):
         if st.st_mode & 0o077:
             if st.st_uid == os.getuid():
                 os.chmod(path, 0o700)
+                print(f"[AI Limits] Tightened permissions on {path} to 0700", file=sys.stderr)
                 st = path.stat()
             if st.st_mode & 0o077:
                 raise PermissionError(f"Restrict access to {path} with chmod 700")

@@ -22,12 +22,12 @@ Melde dich zuerst wie gewohnt in deinen KI-CLIs an (z. B. Claude Code, Codex, Ge
 
 **macOS / Linux / Raspberry Pi:**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.2.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.2.1/install.sh | bash
 ```
 
 **Windows (PowerShell):**
 ```powershell
-irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.2.0/install.ps1 | iex
+irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.2.1/install.ps1 | iex
 ```
 
 > **Lieber erst in den Code schauen?** Einfach manuell klonen und starten:
@@ -57,7 +57,7 @@ irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.2.0/i
 | Windows | `py -3 mac_server.py --open` | Python 3.10+ mit Python Launcher, alternativ `python mac_server.py --open` |
 | Raspberry Pi OS / Linux | `python3 mac_server.py --open` | Python 3.10+ und ein Browser für `--open` |
 | Raspberry Pi mit 3.2″ SPI-Display (`320×240`) | `python3 monitor.py` | Automatisch von `install.sh` erkannt (Abschnitt zum Raspberry Pi unten) |
-| Raspberry Pi mit 4.3″–7″ DSI/HDMI-Touch (`800×480+`) | Opt-in via `AI_LIMITS_KIOSK=1` mit `install.sh` | Startet Chromium im Wayland-Vollbild-Kiosk (optional `AI_LIMITS_KIOSK_URL` für LAN-Server) |
+| Raspberry Pi mit 4.3″–7″ DSI/HDMI-Touch (`800×480+`) | Opt-in via `AI_LIMITS_KIOSK=1` mit `install.sh` | Persistenter XDG-Autostart + Chromium-Kiosk (Abschalten jederzeit mit `AI_LIMITS_KIOSK=off`; optional `AI_LIMITS_KIOSK_URL` für LAN-Server) |
 
 Der Server läuft lokal auf [127.0.0.1:8080](http://127.0.0.1:8080/). Den [Leitstand](http://127.0.0.1:8080/leitstand) kannst du auch im Browser-Kioskmodus verwenden. Ohne Zugangsdaten zeigt die App fehlende Daten an. In den Einstellungen kannst du den Demo-Modus mit Beispieldaten aktivieren. Mit `AI_LIMITS_PORT` lässt sich der Port ändern.
 

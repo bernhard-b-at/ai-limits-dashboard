@@ -4,7 +4,7 @@
 set -euo pipefail
 
 REPO_URL="${AI_LIMITS_REPO_URL:-https://github.com/bernhard-b-at/ai-limits-dashboard}"
-BRANCH="${AI_LIMITS_BRANCH:-v1.2.0}"
+BRANCH="${AI_LIMITS_BRANCH:-v1.2.1}"
 INSTALL_DIR="${AI_LIMITS_INSTALL_DIR:-$HOME/.ai-limits-monitor}"
 PORT="${AI_LIMITS_PORT:-8080}"
 
@@ -92,12 +92,29 @@ if [ "$IS_SMALL_SPI_FB" -eq 1 ]; then
   exec "$PYTHON_BIN" monitor.py
 fi
 
-# 4b. Raspberry Pi with DSI / HDMI touchscreen -> opt-in persistent Chromium Wayland Kiosk (set AI_LIMITS_KIOSK=1)
+# 4b. Raspberry Pi with DSI / HDMI touchscreen -> opt-in persistent Chromium Wayland Kiosk
+#     Enable:  AI_LIMITS_KIOSK=1
+#     Disable: AI_LIMITS_KIOSK=off
+KIOSK_SCRIPT="$HOME/start-ai-limits-kiosk.sh"
+KIOSK_DESKTOP="$HOME/.config/autostart/ai-limits-kiosk.desktop"
+if [ "${AI_LIMITS_KIOSK:-}" = "off" ] || [ "${AI_LIMITS_KIOSK:-}" = "disable" ]; then
+  info "Disabling persistent AI Limits Kiosk..."
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user disable --now ai-limits-dashboard.service >/dev/null 2>&1 || true
+  fi
+  rm -f "$HOME/.config/systemd/user/ai-limits-dashboard.service" "$KIOSK_DESKTOP" "$KIOSK_SCRIPT"
+  if [ -f "$HOME/.config/labwc/autostart" ]; then
+    grep -Fv "$KIOSK_SCRIPT" "$HOME/.config/labwc/autostart" > "$HOME/.config/labwc/autostart.tmp" 2>/dev/null || true
+    mv -f "$HOME/.config/labwc/autostart.tmp" "$HOME/.config/labwc/autostart"
+  fi
+  info "Kiosk disabled and cleaned up."
+  exit 0
+fi
+
 CHROMIUM_BIN="$(command -v chromium || command -v chromium-browser || true)"
 if [ "$IS_PI" -eq 1 ] && [ "$HAS_DSI_OR_HDMI" -eq 1 ] && [ -n "$CHROMIUM_BIN" ]; then
   if [ "${AI_LIMITS_KIOSK:-0}" = "1" ]; then
     KIOSK_URL="${AI_LIMITS_KIOSK_URL:-http://127.0.0.1:$PORT/leitstand}"
-    KIOSK_SCRIPT="$HOME/start-ai-limits-kiosk.sh"
     info "Configuring persistent fullscreen Wayland Kiosk ($KIOSK_URL)..."
 
     # Install user systemd service when running local server (skip if pointing to remote LAN server)
@@ -121,7 +138,7 @@ RestartSec=3
 WantedBy=default.target
 EOF
         if systemctl --user daemon-reload >/dev/null 2>&1 && systemctl --user enable --now ai-limits-dashboard.service >/dev/null 2>&1; then
-          info "Enabled systemd user service: ai-limits-dashboard.service (auto-starts on reboot)"
+          info "Enabled systemd user service: ai-limits-dashboard.service (auto-starts on desktop login)"
         else
           "$PYTHON_BIN" mac_server.py >/tmp/ai-limits-server.log 2>&1 &
         fi
@@ -157,25 +174,16 @@ exec "$CHROMIUM_BIN" \\
 EOF
     chmod 755 "$KIOSK_SCRIPT"
 
-    # Register autostart across reboots (labwc on Pi OS Bookworm/Trixie, or XDG autostart fallback)
-    if command -v labwc >/dev/null 2>&1 || [ -d "$HOME/.config/labwc" ]; then
-      mkdir -p "$HOME/.config/labwc"
-      touch "$HOME/.config/labwc/autostart"
-      if ! grep -Fq "$KIOSK_SCRIPT" "$HOME/.config/labwc/autostart" 2>/dev/null; then
-        printf "\n%s &\n" "$KIOSK_SCRIPT" >> "$HOME/.config/labwc/autostart"
-      fi
-      info "Registered Wayland (labwc) autostart in ~/.config/labwc/autostart"
-    else
-      mkdir -p "$HOME/.config/autostart"
-      cat > "$HOME/.config/autostart/ai-limits-kiosk.desktop" <<EOF
+    # Always use XDG desktop autostart so /etc/xdg/labwc/autostart (panel & desktop) is never shadowed
+    mkdir -p "$HOME/.config/autostart"
+    cat > "$KIOSK_DESKTOP" <<EOF
 [Desktop Entry]
 Type=Application
 Name=AI Limits Kiosk
 Exec=$KIOSK_SCRIPT
 X-GNOME-Autostart-enabled=true
 EOF
-      info "Registered desktop autostart in ~/.config/autostart/ai-limits-kiosk.desktop"
-    fi
+    info "Registered desktop autostart in $KIOSK_DESKTOP (disable anytime with AI_LIMITS_KIOSK=off)"
 
     exec "$KIOSK_SCRIPT"
   else

@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.2.1 — Safe XDG Pi Kiosk Autostart & Clean `AI_LIMITS_KIOSK=off` Uninstall
+
+- **Safe XDG Desktop Autostart (`install.sh`):** Always registers `~/.config/autostart/ai-limits-kiosk.desktop` instead of creating `~/.config/labwc/autostart`, so Raspberry Pi OS desktop users never lose `/etc/xdg/labwc/autostart` (panel, wallpaper, and normal autostart apps).
+- **One-Command Kiosk Disable (`AI_LIMITS_KIOSK=off`):** Running `install.sh` with `AI_LIMITS_KIOSK=off` cleanly disables and removes `ai-limits-dashboard.service`, `~/.config/autostart/ai-limits-kiosk.desktop`, and `~/start-ai-limits-kiosk.sh`.
+- **Transparent `0700` Permission Notice (`local_data.py`):** Logs a concise `stderr` notice whenever an existing user-owned directory is tightened to `0700`.
+
 ## v1.2.0 — Persistent Pi Kiosk Autostart & Automatic `0700` Directory Repair
 
 - **Persistent Raspberry Pi Kiosk Autostart (`install.sh`):** Running `AI_LIMITS_KIOSK=1` on a Raspberry Pi with a DSI/HDMI display now installs a user `systemd` service (`ai-limits-dashboard.service`, when running locally), writes a reusable `$HOME/start-ai-limits-kiosk.sh` launcher, and registers Wayland (`~/.config/labwc/autostart`) or XDG (`~/.config/autostart/ai-limits-kiosk.desktop`) autostart so the dashboard automatically comes back up after every reboot.
