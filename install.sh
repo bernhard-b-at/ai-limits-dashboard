@@ -4,7 +4,7 @@
 set -euo pipefail
 
 REPO_URL="${AI_LIMITS_REPO_URL:-https://github.com/bernhard-b-at/ai-limits-dashboard}"
-BRANCH="${AI_LIMITS_BRANCH:-v1.1.1}"
+BRANCH="${AI_LIMITS_BRANCH:-v1.2.0}"
 INSTALL_DIR="${AI_LIMITS_INSTALL_DIR:-$HOME/.ai-limits-monitor}"
 PORT="${AI_LIMITS_PORT:-8080}"
 
@@ -92,36 +92,94 @@ if [ "$IS_SMALL_SPI_FB" -eq 1 ]; then
   exec "$PYTHON_BIN" monitor.py
 fi
 
-# 4b. Raspberry Pi with DSI / HDMI touchscreen -> opt-in Chromium Wayland Kiosk (set AI_LIMITS_KIOSK=1)
+# 4b. Raspberry Pi with DSI / HDMI touchscreen -> opt-in persistent Chromium Wayland Kiosk (set AI_LIMITS_KIOSK=1)
 CHROMIUM_BIN="$(command -v chromium || command -v chromium-browser || true)"
 if [ "$IS_PI" -eq 1 ] && [ "$HAS_DSI_OR_HDMI" -eq 1 ] && [ -n "$CHROMIUM_BIN" ]; then
   if [ "${AI_LIMITS_KIOSK:-0}" = "1" ]; then
     KIOSK_URL="${AI_LIMITS_KIOSK_URL:-http://127.0.0.1:$PORT/leitstand}"
-    info "Launching fullscreen Wayland Kiosk ($KIOSK_URL)..."
-    "$PYTHON_BIN" mac_server.py >/tmp/ai-limits-server.log 2>&1 &
-    for _ in $(seq 1 15); do
-      curl -sf --max-time 2 "http://127.0.0.1:$PORT/api/state" >/dev/null 2>&1 && break
-      sleep 1
-    done
-    exec "$CHROMIUM_BIN" \
-      --kiosk \
-      --user-data-dir="$HOME/.config/chromium-kiosk" \
-      --password-store=basic \
-      --ozone-platform=wayland \
-      --noerrdialogs \
-      --disable-infobars \
-      --disable-session-crashed-bubble \
-      --no-first-run \
-      --disable-features=TranslateUI \
-      --autoplay-policy=no-user-gesture-required \
-      --check-for-update-interval=31536000 \
-      --touch-events=enabled \
-      --enable-features=OverlayScrollbar \
-      --disable-pinch \
-      --overscroll-history-navigation=0 \
-      "$KIOSK_URL"
+    KIOSK_SCRIPT="$HOME/start-ai-limits-kiosk.sh"
+    info "Configuring persistent fullscreen Wayland Kiosk ($KIOSK_URL)..."
+
+    # Install user systemd service when running local server (skip if pointing to remote LAN server)
+    if [ -z "${AI_LIMITS_KIOSK_URL:-}" ]; then
+      if command -v systemctl >/dev/null 2>&1; then
+        mkdir -p "$HOME/.config/systemd/user"
+        cat > "$HOME/.config/systemd/user/ai-limits-dashboard.service" <<EOF
+[Unit]
+Description=AI Limits Dashboard Server
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=$INSTALL_DIR
+Environment=AI_LIMITS_PORT=$PORT
+ExecStart=$PYTHON_BIN $INSTALL_DIR/mac_server.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+EOF
+        if systemctl --user daemon-reload >/dev/null 2>&1 && systemctl --user enable --now ai-limits-dashboard.service >/dev/null 2>&1; then
+          info "Enabled systemd user service: ai-limits-dashboard.service (auto-starts on reboot)"
+        else
+          "$PYTHON_BIN" mac_server.py >/tmp/ai-limits-server.log 2>&1 &
+        fi
+      else
+        "$PYTHON_BIN" mac_server.py >/tmp/ai-limits-server.log 2>&1 &
+      fi
+    fi
+
+    # Write reusable kiosk launcher script
+    cat > "$KIOSK_SCRIPT" <<EOF
+#!/usr/bin/env bash
+for _ in \$(seq 1 20); do
+  curl -sf --max-time 2 "$KIOSK_URL" >/dev/null 2>&1 && break
+  sleep 1
+done
+exec "$CHROMIUM_BIN" \\
+  --kiosk \\
+  --user-data-dir="\$HOME/.config/chromium-kiosk" \\
+  --password-store=basic \\
+  --ozone-platform=wayland \\
+  --noerrdialogs \\
+  --disable-infobars \\
+  --disable-session-crashed-bubble \\
+  --no-first-run \\
+  --disable-features=TranslateUI \\
+  --autoplay-policy=no-user-gesture-required \\
+  --check-for-update-interval=31536000 \\
+  --touch-events=enabled \\
+  --enable-features=OverlayScrollbar \\
+  --disable-pinch \\
+  --overscroll-history-navigation=0 \\
+  "$KIOSK_URL"
+EOF
+    chmod 755 "$KIOSK_SCRIPT"
+
+    # Register autostart across reboots (labwc on Pi OS Bookworm/Trixie, or XDG autostart fallback)
+    if command -v labwc >/dev/null 2>&1 || [ -d "$HOME/.config/labwc" ]; then
+      mkdir -p "$HOME/.config/labwc"
+      touch "$HOME/.config/labwc/autostart"
+      if ! grep -Fq "$KIOSK_SCRIPT" "$HOME/.config/labwc/autostart" 2>/dev/null; then
+        printf "\n%s &\n" "$KIOSK_SCRIPT" >> "$HOME/.config/labwc/autostart"
+      fi
+      info "Registered Wayland (labwc) autostart in ~/.config/labwc/autostart"
+    else
+      mkdir -p "$HOME/.config/autostart"
+      cat > "$HOME/.config/autostart/ai-limits-kiosk.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=AI Limits Kiosk
+Exec=$KIOSK_SCRIPT
+X-GNOME-Autostart-enabled=true
+EOF
+      info "Registered desktop autostart in ~/.config/autostart/ai-limits-kiosk.desktop"
+    fi
+
+    exec "$KIOSK_SCRIPT"
   else
-    info "Tip: Raspberry Pi DSI/HDMI display detected — re-run with AI_LIMITS_KIOSK=1 for fullscreen Chromium Kiosk."
+    info "Tip: Raspberry Pi DSI/HDMI display detected — re-run with AI_LIMITS_KIOSK=1 for persistent fullscreen Chromium Kiosk."
   fi
 fi
 

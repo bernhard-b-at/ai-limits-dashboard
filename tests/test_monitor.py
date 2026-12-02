@@ -252,6 +252,23 @@ class MultiAccountTests(TestCase):
         self.secrets = self.data_dir / "secrets"
         self.home.mkdir()
 
+    def test_private_directory_auto_repairs_user_owned_0755(self):
+        """Existing user-owned 0755 secrets/ dirs (e.g. from v1.1.0) must be tightened to 0700 automatically."""
+        self.data_dir.mkdir(mode=0o755, parents=True, exist_ok=True)
+        self.secrets.mkdir(mode=0o755, parents=True, exist_ok=True)
+        if os.name == "posix":
+            os.chmod(self.data_dir, 0o755)
+            os.chmod(self.secrets, 0o755)
+        with mock.patch.object(local_data, "DATA_DIR", self.data_dir), \
+             mock.patch.object(local_data, "SECRETS_DIR", self.secrets), \
+             mock.patch.object(fetcher, "SECRETS_DIR", self.secrets), \
+             mock.patch.object(fetcher, "ACCOUNTS_PATH", self.secrets / "accounts.json"):
+            entry = fetcher.add_extra_account("glm", "Repaired", api_key="k-rep")
+            self.assertEqual(entry["label"], "Repaired")
+            if os.name == "posix":
+                self.assertEqual(self.data_dir.stat().st_mode & 0o077, 0)
+                self.assertEqual(self.secrets.stat().st_mode & 0o077, 0)
+
     def test_discover_on_fresh_dir_then_add_extra_account(self):
         """Regression test: running auto-discover on a brand-new DATA_DIR must create 0700 secrets/ and allow saving accounts."""
         import setup_monitor

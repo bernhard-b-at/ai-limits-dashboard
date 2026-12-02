@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.2.0 — Persistent Pi Kiosk Autostart & Automatic `0700` Directory Repair
+
+- **Persistent Raspberry Pi Kiosk Autostart (`install.sh`):** Running `AI_LIMITS_KIOSK=1` on a Raspberry Pi with a DSI/HDMI display now installs a user `systemd` service (`ai-limits-dashboard.service`, when running locally), writes a reusable `$HOME/start-ai-limits-kiosk.sh` launcher, and registers Wayland (`~/.config/labwc/autostart`) or XDG (`~/.config/autostart/ai-limits-kiosk.desktop`) autostart so the dashboard automatically comes back up after every reboot.
+- **Automatic `0700` Directory Self-Repair (`local_data.py`):** `private_directory()` now automatically tightens existing user-owned `0755` data/`secrets` folders to `0700` on POSIX (while still rejecting symlinks and directories owned by other users), seamlessly healing any installation affected by `v1.1.0`.
+- **Unit Tests (`tests/test_monitor.py`):** Added `test_private_directory_auto_repairs_user_owned_0755` (25/25 tests verified on Windows and POSIX).
+
 ## v1.1.1 — Strict `0700` Secrets Directory Fix & Opt-In Pi Kiosk Mode
 
 - **Fix Fresh-Install `secrets/` Permissions (`setup_monitor.py`):** `auto_discover_and_import()` now creates `DATA_DIR` and `SECRETS_DIR` via `local_data.private_directory()` (`0700`) instead of `mkdir()` (`0755`), preventing `local storage unavailable` errors on Linux/macOS/Docker when adding accounts after running Auto-Detect on a brand-new installation.

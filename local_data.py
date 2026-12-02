@@ -50,8 +50,14 @@ def private_directory(path):
     if path.is_symlink():
         raise PermissionError(f"Expected a private directory, got a symbolic link: {path}")
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if os.name == "posix" and path.stat().st_mode & 0o077:
-        raise PermissionError(f"Restrict access to {path} with chmod 700")
+    if os.name == "posix":
+        st = path.stat()
+        if st.st_mode & 0o077:
+            if st.st_uid == os.getuid():
+                os.chmod(path, 0o700)
+                st = path.stat()
+            if st.st_mode & 0o077:
+                raise PermissionError(f"Restrict access to {path} with chmod 700")
 
 
 def write_json(path, value, *, overwrite=True):
