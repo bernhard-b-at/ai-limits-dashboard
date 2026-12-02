@@ -111,6 +111,251 @@ def native_login(slot, candidates):
     return None
 
 
+import re
+
+ACCOUNTS_PATH_NAME = "accounts.json"
+
+_PROVIDER_DISPLAY = {
+    "claude": "Claude",
+    "gpt": "GPT",
+    "gemini": "Gemini",
+    "kimi": "Kimi",
+    "glm": "GLM",
+    "grok": "Grok",
+}
+
+
+def _slugify(text):
+    s = re.sub(r"[^a-z0-9]+", "-", str(text or "").lower()).strip("-")
+    return s[:32] or "extra"
+
+
+def _label_from_dir(provider, dir_name, default_dir):
+    base = _PROVIDER_DISPLAY.get(provider, provider.title())
+    name = str(dir_name or "")
+    if name in (default_dir, default_dir.lstrip(".")):
+        return base
+    prefix = default_dir.lstrip(".")
+    suffix = name.lstrip(".")
+    if suffix.lower().startswith(prefix.lower()):
+        suffix = suffix[len(prefix):]
+    suffix = re.sub(r"^[-_\s]+", "", suffix).strip()
+    if not suffix:
+        return base
+    nice = " ".join(part.capitalize() for part in re.split(r"[-_\s]+", suffix) if part)
+    return f"{base} {nice}"
+
+
+def _token_fingerprint(kind, tokens):
+    if not isinstance(tokens, dict):
+        return ""
+    if kind == "claude":
+        val = (tokens.get("claudeAiOauth") or {}).get("accessToken") or ""
+    elif kind in ("codex", "gpt"):
+        t = tokens.get("tokens") or {}
+        val = t.get("account_id") or t.get("access_token") or ""
+    elif kind == "grok":
+        val = next((v.get("key") for v in tokens.values() if isinstance(v, dict) and v.get("key")), "") or ""
+    else:
+        val = tokens.get("access_token") or ""
+    return hashlib.sha256(f"{kind}:{val}".encode("utf-8", errors="ignore")).hexdigest()[:20] if val else ""
+
+
+def scan_cli_profiles(home=None):
+    """Automatically scan the user's home & ~/.config directories for ALL CLI login profiles (1..N per provider)."""
+    home = Path(home or Path.home()).expanduser()
+    roots = [home]
+    cfg_root = home / ".config"
+    if cfg_root.is_dir():
+        roots.append(cfg_root)
+
+    # (provider_id, oauth_kind, default_dirname, dir_globs, rel_cred_files)
+    specs = [
+        ("claude", "claude", ".claude", [".claude", ".claude-*", ".claude_*", "claude", "claude-*", "claude_*"], [".credentials.json"]),
+        ("gpt", "codex", ".codex", [".codex", ".codex-*", ".codex_*", "codex", "codex-*", "codex_*"], ["auth.json"]),
+        ("gemini", "gemini", ".gemini", [".gemini", ".gemini-*", ".gemini_*", "gemini", "gemini-*", "gemini_*"], ["oauth_creds.json"]),
+        ("kimi", "kimi", ".kimi-code", [".kimi-code", ".kimi-code-*", ".kimi-code_*", ".kimi", ".kimi-*", ".kimi_*"],
+         ["credentials/kimi-code.json", "credentials/managed:kimi-code.json"]),
+        ("grok", "grok", ".grok", [".grok", ".grok-*", ".grok_*", "grok", "grok-*", "grok_*"], ["auth.json"]),
+    ]
+
+    discovered = []
+    seen_paths = set()
+    seen_fps = set()
+
+    for provider, kind, default_dir, dir_globs, rel_files in specs:
+        cand_dirs = []
+        # Include env-var configured directories first
+        env_map = {
+            "claude": os.environ.get("CLAUDE_CONFIG_DIR"),
+            "gpt": os.environ.get("CODEX_HOME"),
+            "gemini": os.environ.get("GEMINI_CLI_HOME"),
+            "kimi": os.environ.get("KIMI_CODE_HOME") or os.environ.get("KIMI_SHARE_DIR"),
+            "grok": os.environ.get("GROK_HOME"),
+        }
+        if env_map.get(provider):
+            cand_dirs.append(Path(env_map[provider]).expanduser())
+
+        for root in roots:
+            for pattern in dir_globs:
+                try:
+                    for match in sorted(root.glob(pattern)):
+                        if match.is_dir():
+                            cand_dirs.append(match)
+                except OSError:
+                    pass
+
+        for d in cand_dirs:
+            for rel in rel_files:
+                cred_path = d / rel
+                if not cred_path.is_file():
+                    continue
+                try:
+                    resolved = cred_path.resolve()
+                except OSError:
+                    continue
+                if resolved in seen_paths:
+                    continue
+                raw = local_data.read_json(resolved)
+                tokens = normalize_oauth(kind, raw)
+                if not tokens:
+                    continue
+                fp = _token_fingerprint(kind, tokens)
+                if fp and fp in seen_fps:
+                    continue
+                seen_paths.add(resolved)
+                if fp:
+                    seen_fps.add(fp)
+                label = _label_from_dir(provider, d.name, default_dir)
+                discovered.append({
+                    "provider": provider,
+                    "kind": kind,
+                    "label": label,
+                    "source": str(resolved),
+                    "tokens": tokens,
+                    "fingerprint": fp,
+                    "is_default": d.name in (default_dir, default_dir.lstrip(".")),
+                })
+                break  # one cred file per profile dir
+    return discovered
+
+
+def auto_discover_and_import(home=None, keychain=False):
+    """One-click Omi-proof auto-discovery: scans CLI logins (1..N per provider) and registers any new accounts."""
+    secrets_dir = local_data.SECRETS_DIR
+    secrets_dir.mkdir(parents=True, exist_ok=True)
+    accounts_path = secrets_dir / ACCOUNTS_PATH_NAME
+    existing_accounts = local_data.read_json(accounts_path)
+    if not isinstance(existing_accounts, list):
+        existing_accounts = []
+
+    # Track already-imported sources & fingerprints (both legacy slots and accounts.json)
+    known_sources = set()
+    known_fps = set()
+    legacy_map = {
+        "claude": [("claude", OAUTH_FILES["claude"]), ("claude-work", OAUTH_FILES["claude-work"])],
+        "gpt": [("codex", OAUTH_FILES["codex"]), ("codex-work", OAUTH_FILES["codex-work"])],
+        "gemini": [("gemini", OAUTH_FILES["gemini"])],
+        "kimi": [("kimi", OAUTH_FILES["kimi"])],
+        "grok": [("grok", OAUTH_FILES["grok"])],
+    }
+
+    for prov, slots in legacy_map.items():
+        kind = "codex" if prov == "gpt" else prov
+        for _slot, fname in slots:
+            fp_path = secrets_dir / fname
+            if fp_path.is_file():
+                try:
+                    known_sources.add(str(fp_path.resolve()))
+                except OSError:
+                    pass
+                data = local_data.read_json(fp_path)
+                if isinstance(data, dict):
+                    if data.get(SOURCE_FIELD):
+                        try:
+                            known_sources.add(str(Path(data[SOURCE_FIELD]).expanduser().resolve()))
+                        except OSError:
+                            known_sources.add(str(data[SOURCE_FIELD]))
+                    fp = _token_fingerprint(kind, data)
+                    if fp:
+                        known_fps.add(fp)
+
+    for acc in existing_accounts:
+        if not isinstance(acc, dict):
+            continue
+        cf = acc.get("cred_file")
+        if cf:
+            cpath = secrets_dir / cf
+            if cpath.is_file():
+                data = local_data.read_json(cpath)
+                if isinstance(data, dict):
+                    if data.get(SOURCE_FIELD):
+                        try:
+                            known_sources.add(str(Path(data[SOURCE_FIELD]).expanduser().resolve()))
+                        except OSError:
+                            known_sources.add(str(data[SOURCE_FIELD]))
+                    kind = "codex" if acc.get("provider") == "gpt" else acc.get("provider")
+                    fp = _token_fingerprint(kind, data)
+                    if fp:
+                        known_fps.add(fp)
+
+    scanned = scan_cli_profiles(home=home)
+    results = []
+    changed_accounts = False
+
+    for item in scanned:
+        prov = item["provider"]
+        source = item["source"]
+        fp = item["fingerprint"]
+        if source in known_sources or (fp and fp in known_fps):
+            results.append({"provider": prov, "label": item["label"], "status": "existing"})
+            continue
+
+        tokens = dict(item["tokens"])
+        tokens[SOURCE_FIELD] = source
+
+        # Prefer filling empty legacy slots first (100% backwards-compatible), then accounts.json for 2nd/3rd/..Nth
+        placed_legacy = False
+        for slot_name, fname in legacy_map.get(prov, []):
+            target = secrets_dir / fname
+            if not target.exists():
+                # Only put a non-default profile into the -work slot if primary exists or suffix hints work
+                if slot_name.endswith("-work") and item["is_default"]:
+                    continue
+                local_data.write_json(target, tokens, overwrite=False)
+                placed_legacy = True
+                break
+
+        if not placed_legacy:
+            slug = _slugify(item["label"])
+            acc_id = slug if slug.startswith(prov) else f"{prov}-{slug}"
+            used_ids = {a.get("id") for a in existing_accounts if isinstance(a, dict)}
+            n = 2
+            base_id = acc_id
+            while acc_id in used_ids:
+                acc_id = f"{base_id}-{n}"
+                n += 1
+            cred_file = f"acc_{acc_id.replace('-', '_')}.json"
+            local_data.write_json(secrets_dir / cred_file, tokens, overwrite=True)
+            existing_accounts.append({
+                "id": acc_id,
+                "provider": prov,
+                "label": item["label"],
+                "cred_file": cred_file,
+            })
+            changed_accounts = True
+
+        known_sources.add(source)
+        if fp:
+            known_fps.add(fp)
+        results.append({"provider": prov, "label": item["label"], "status": "added"})
+
+    if changed_accounts:
+        local_data.write_json(accounts_path, existing_accounts, overwrite=True)
+
+    return results
+
+
 def discover(paths, explicit, owned, selected, keychain):
     found = {}
     for slot, candidates in paths.items():

@@ -28,6 +28,7 @@ CODEX_WORK_AUTH_PATH = SECRETS_DIR / OAUTH_FILES["codex-work"]
 GROK_AUTH_PATH = SECRETS_DIR / OAUTH_FILES["grok"]
 GEMINI_CRED_PATH = SECRETS_DIR / OAUTH_FILES["gemini"]
 KEYS_PATH = os.path.join(SECRETS_DIR, "keys.json")
+ACCOUNTS_PATH = SECRETS_DIR / "accounts.json"
 KIMI_CRED_PATH = SECRETS_DIR / OAUTH_FILES["kimi"]
 KEY_ENV = {
     "z_ai_key": "AI_LIMITS_Z_AI_KEY",
@@ -69,6 +70,197 @@ def _keys():
         keys.update(_session_keys)
         keys.update({field: os.environ[env] for field, env in KEY_ENV.items() if os.environ.get(env)})
         return keys
+
+
+def load_extra_accounts(provider=None):
+    """Load additional user accounts from SECRETS_DIR/accounts.json (supports arbitrary 1..N accounts per provider)."""
+    with _keys_lock:
+        raw = _read_json(ACCOUNTS_PATH)
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        pid = str(item.get("provider") or "").strip().lower()
+        if pid not in PROVIDER_IDS:
+            continue
+        if provider and pid != provider:
+            continue
+        acc_id = str(item.get("id") or "").strip()
+        label = str(item.get("label") or pid.title()).strip()[:48]
+        if not acc_id:
+            continue
+        out.append({
+            "id": acc_id,
+            "provider": pid,
+            "label": label,
+            "cred_file": str(item.get("cred_file") or "").strip(),
+            "api_key": str(item.get("api_key") or "").strip(),
+        })
+    return out
+
+
+def add_extra_account(provider, label, api_key="", cred_file=""):
+    """Add an extra account (API key or credential file) to SECRETS_DIR/accounts.json."""
+    import re
+    pid = str(provider or "").strip().lower()
+    if pid not in PROVIDER_IDS:
+        raise ValueError("Unknown provider")
+    label = str(label or "").strip()[:48] or pid.title()
+    api_key = str(api_key or "").strip()
+    cred_file = str(cred_file or "").strip()
+    if not api_key and not cred_file:
+        raise ValueError("API key or credential file required")
+    with _keys_lock:
+        raw = _read_json(ACCOUNTS_PATH)
+        accounts = list(raw) if isinstance(raw, list) else []
+        slug = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")[:24] or "extra"
+        base_id = slug if slug.startswith(pid) else f"{pid}-{slug}"
+        used = {a.get("id") for a in accounts if isinstance(a, dict)}
+        acc_id = base_id
+        n = 2
+        while acc_id in used:
+            acc_id = f"{base_id}-{n}"
+            n += 1
+        entry = {"id": acc_id, "provider": pid, "label": label}
+        if api_key:
+            entry["api_key"] = api_key
+        if cred_file:
+            entry["cred_file"] = cred_file
+        accounts.append(entry)
+        _write_json_secure(ACCOUNTS_PATH, accounts)
+        return entry
+
+
+def remove_extra_account(account_id):
+    """Remove an extra account from SECRETS_DIR/accounts.json (and clean up its acc_*.json file if present)."""
+    acc_id = str(account_id or "").strip()
+    if not acc_id:
+        return False
+    with _keys_lock:
+        raw = _read_json(ACCOUNTS_PATH)
+        if not isinstance(raw, list):
+            return False
+        kept = []
+        removed = None
+        for item in raw:
+            if isinstance(item, dict) and item.get("id") == acc_id:
+                removed = item
+            else:
+                kept.append(item)
+        if removed is None:
+            return False
+        if kept:
+            _write_json_secure(ACCOUNTS_PATH, kept)
+        elif os.path.exists(ACCOUNTS_PATH):
+            os.unlink(ACCOUNTS_PATH)
+        cf = removed.get("cred_file") or ""
+        if cf.startswith("acc_") and cf.endswith(".json") and "/" not in cf and "\\" not in cf:
+            cpath = SECRETS_DIR / cf
+            if cpath.is_file():
+                try:
+                    cpath.unlink()
+                except OSError:
+                    pass
+        return True
+
+
+def _combine_multi_accounts(provider_id, entries, legacy_dual=False):
+    """Build a unified provider payload for 2..N accounts while keeping 100% backwards compatibility."""
+    now_ts = time.time()
+    accounts_out = []
+    ok_entries = []
+    for acc_id, label, data, st in entries:
+        if data is not None:
+            has_5h = bool(data.get("has_5h", True))
+            has_7d = bool(data.get("has_7d", True))
+            pct5 = float(data.get("pct5", data.get("limit_5h", 0.0)) or 0.0)
+            pct7 = float(data.get("pct7", data.get("limit_7d", 0.0)) or 0.0)
+            r5 = int(data.get("r5", data.get("reset_5h_sec", 0)) or 0)
+            r7 = int(data.get("r7", data.get("reset_7d_sec", 0)) or 0)
+            acc_obj = {
+                "id": acc_id,
+                "label": label,
+                "has_5h": has_5h,
+                "has_7d": has_7d,
+                "pct5": pct5,
+                "r5": r5,
+                "pct7": pct7,
+                "r7": r7,
+                "reset_5h_at": int(now_ts + r5) if r5 > 0 else 0,
+                "reset_7d_at": int(now_ts + r7) if r7 > 0 else 0,
+                "status": st,
+                "ok": True,
+            }
+            accounts_out.append(acc_obj)
+            ok_entries.append(acc_obj)
+        else:
+            accounts_out.append({
+                "id": acc_id,
+                "label": label,
+                "has_5h": False,
+                "has_7d": False,
+                "pct5": 0.0,
+                "r5": 0,
+                "pct7": 0.0,
+                "r7": 0,
+                "reset_5h_at": 0,
+                "reset_7d_at": 0,
+                "status": st,
+                "ok": False,
+            })
+
+    if not ok_entries:
+        summary_st = " ".join(f"{lbl}:{st}" for _, lbl, _, st in entries[:3])
+        return None, summary_st
+
+    # Pick highest-utilization account for top-level summary (used by 3.2" SPI Pi & Prometheus)
+    def _main_pct(a):
+        return a["pct7"] if (a["has_7d"] and not a["has_5h"]) else (a["pct5"] if a["has_5h"] else a["pct7"])
+
+    busiest = max(ok_entries, key=_main_pct)
+    pace, eta = _compute_pace(provider_id, _main_pct(busiest))
+    all_ok = len(ok_entries) == len(entries)
+    st_out = "OK" if all_ok else f"{len(ok_entries)}/{len(entries)} OK"
+
+    res = {
+        "has_5h": busiest["has_5h"],
+        "has_7d": busiest["has_7d"],
+        "limit_5h": busiest["pct5"],
+        "reset_5h_sec": busiest["r5"],
+        "limit_7d": busiest["pct7"],
+        "reset_7d_sec": busiest["r7"],
+        "accounts": accounts_out,
+        "pace": pace,
+        "eta_sec": eta,
+    }
+    if legacy_dual and len(entries) == 2:
+        priv = entries[0][2]
+        work = entries[1][2]
+        p_pct = (priv["pct7"] if priv["has_7d"] else priv["pct5"]) if priv else 0.0
+        p_rst = (priv["r7"] if priv["has_7d"] else priv["r5"]) if priv else 0
+        w_pct = (work["pct7"] if work["has_7d"] else work["pct5"]) if work else 0.0
+        w_rst = (work["r7"] if work["has_7d"] else work["r5"]) if work else 0
+        res.update({
+            "has_5h": bool(priv and (priv["has_5h"] or priv["has_7d"])),
+            "has_7d": bool(work and (work["has_5h"] or work["has_7d"])),
+            "label_top": "Pv",
+            "label_bot": "Bf",
+            "title_top": "7-DAY" if priv and priv["has_7d"] else "5-HOUR",
+            "title_bot": "7-DAY" if work and work["has_7d"] else "5-HOUR",
+            "limit_5h": p_pct,
+            "reset_5h_sec": p_rst,
+            "limit_7d": w_pct,
+            "reset_7d_sec": w_rst,
+            "priv_detail": _detail_with_timestamps(priv),
+            "work_detail": _detail_with_timestamps(work),
+            "priv_status": entries[0][3],
+            "work_status": entries[1][3],
+        })
+        if not all_ok:
+            st_out = f"Prv:{entries[0][3]}" if not priv else f"Brf:{entries[1][3]}"
+    return res, st_out
 
 
 class SameOriginRedirect(urllib.request.HTTPRedirectHandler):
@@ -318,12 +510,24 @@ def _fetch_single_claude(cred_path):
 
 
 def fetch_claude():
-    priv, st_priv = _fetch_single_claude(CLAUDE_CRED_PATH)
-    work_exists = os.path.exists(CLAUDE_WORK_CRED_PATH)
+    extras = load_extra_accounts("claude")
+    sources = []
+    if os.path.exists(CLAUDE_CRED_PATH):
+        sources.append(("claude-prv", "Claude Prv", CLAUDE_CRED_PATH))
+    if os.path.exists(CLAUDE_WORK_CRED_PATH):
+        sources.append(("claude-brf", "Claude Brf", CLAUDE_WORK_CRED_PATH))
+    for ex in extras:
+        if ex.get("cred_file"):
+            p = SECRETS_DIR / ex["cred_file"]
+            if os.path.exists(p):
+                sources.append((ex["id"], ex["label"], p))
 
-    if not work_exists or not os.path.exists(CLAUDE_CRED_PATH):
-        if work_exists and not os.path.exists(CLAUDE_CRED_PATH):
-            priv, st_priv = _fetch_single_claude(CLAUDE_WORK_CRED_PATH)
+    if not sources:
+        return _fetch_single_claude(CLAUDE_CRED_PATH)
+
+    if len(sources) == 1:
+        _, _, path = sources[0]
+        priv, st_priv = _fetch_single_claude(path)
         if priv is None:
             return None, st_priv
         pace, eta = _compute_pace("claude", priv["pct5"] if priv["has_5h"] else priv["pct7"])
@@ -338,34 +542,12 @@ def fetch_claude():
             "eta_sec": eta,
         }, "OK"
 
-    work, st_work = _fetch_single_claude(CLAUDE_WORK_CRED_PATH)
-    if priv is None and work is None:
-        return None, f"Prv:{st_priv} Brf:{st_work}"
-
-    p_pct = (priv["pct7"] if priv["has_7d"] else priv["pct5"]) if priv else 0.0
-    p_rst = (priv["r7"] if priv["has_7d"] else priv["r5"]) if priv else 0
-    w_pct = (work["pct7"] if work["has_7d"] else work["pct5"]) if work else 0.0
-    w_rst = (work["r7"] if work["has_7d"] else work["r5"]) if work else 0
-    pace, eta = _compute_pace("claude", max(p_pct, w_pct))
-    st = "OK" if (priv and work) else (f"Prv:{st_priv}" if not priv else f"Brf:{st_work}")
-    return {
-        "has_5h": bool(priv and (priv["has_5h"] or priv["has_7d"])),
-        "has_7d": bool(work and (work["has_5h"] or work["has_7d"])),
-        "label_top": "Pv",
-        "label_bot": "Bf",
-        "title_top": "7-DAY" if priv and priv["has_7d"] else "5-HOUR",
-        "title_bot": "7-DAY" if work and work["has_7d"] else "5-HOUR",
-        "limit_5h": p_pct,
-        "reset_5h_sec": p_rst,
-        "limit_7d": w_pct,
-        "reset_7d_sec": w_rst,
-        "priv_detail": _detail_with_timestamps(priv),
-        "work_detail": _detail_with_timestamps(work),
-        "priv_status": st_priv,
-        "work_status": st_work,
-        "pace": pace,
-        "eta_sec": eta,
-    }, st
+    entries = []
+    for acc_id, label, path in sources:
+        data, st = _fetch_single_claude(path)
+        entries.append((acc_id, label, data, st))
+    legacy_dual = (len(sources) == 2 and sources[0][0] == "claude-prv" and sources[1][0] == "claude-brf")
+    return _combine_multi_accounts("claude", entries, legacy_dual=legacy_dual)
 
 
 # ---------------- 2. GPT / Codex (OAuth + Auto-Refresh, Private + Work) ----------------
@@ -455,13 +637,24 @@ def _fetch_single_codex(auth_path):
 
 
 def fetch_gpt():
-    priv, st_priv = _fetch_single_codex(CODEX_AUTH_PATH)
-    work_exists = os.path.exists(CODEX_WORK_AUTH_PATH)
+    extras = load_extra_accounts("gpt")
+    sources = []
+    if os.path.exists(CODEX_AUTH_PATH):
+        sources.append(("gpt-prv", "GPT Privat", CODEX_AUTH_PATH))
+    if os.path.exists(CODEX_WORK_AUTH_PATH):
+        sources.append(("gpt-brf", "GPT Beruf", CODEX_WORK_AUTH_PATH))
+    for ex in extras:
+        if ex.get("cred_file"):
+            p = SECRETS_DIR / ex["cred_file"]
+            if os.path.exists(p):
+                sources.append((ex["id"], ex["label"], p))
 
-    if not work_exists or not os.path.exists(CODEX_AUTH_PATH):
-        work_only = work_exists
-        if work_only:
-            priv, st_priv = _fetch_single_codex(CODEX_WORK_AUTH_PATH)
+    if not sources:
+        return _fetch_single_codex(CODEX_AUTH_PATH)
+
+    if len(sources) == 1:
+        acc_id, _, path = sources[0]
+        priv, st_priv = _fetch_single_codex(path)
         if priv is None:
             return None, st_priv
         pct_main = priv["pct5"] if priv["has_5h"] else priv["pct7"]
@@ -469,7 +662,7 @@ def fetch_gpt():
         return {
             "has_5h": priv["has_5h"],
             "has_7d": priv["has_7d"],
-            "gpt_account": "work" if work_only else "private",
+            "gpt_account": "work" if acc_id == "gpt-brf" else "private",
             "limit_5h": priv["pct5"],
             "reset_5h_sec": priv["r5"],
             "limit_7d": priv["pct7"],
@@ -478,41 +671,18 @@ def fetch_gpt():
             "eta_sec": eta,
         }, "OK"
 
-    work, st_work = _fetch_single_codex(CODEX_WORK_AUTH_PATH)
-    if priv is None and work is None:
-        return None, f"Prv:{st_priv} Brf:{st_work}"
-
-    p_pct = (priv["pct7"] if priv["has_7d"] else priv["pct5"]) if priv else 0.0
-    p_rst = (priv["r7"] if priv["has_7d"] else priv["r5"]) if priv else 0
-    w_pct = (work["pct7"] if work["has_7d"] else work["pct5"]) if work else 0.0
-    w_rst = (work["r7"] if work["has_7d"] else work["r5"]) if work else 0
-    pace, eta = _compute_pace("gpt", max(p_pct, w_pct))
-    st = "OK" if (priv and work) else (f"Prv:{st_priv}" if not priv else f"Brf:{st_work}")
-    return {
-        "has_5h": bool(priv and (priv["has_5h"] or priv["has_7d"])),
-        "has_7d": bool(work and (work["has_5h"] or work["has_7d"])),
-        "label_top": "Pv",
-        "label_bot": "Bf",
-        "title_top": "7-DAY" if priv and priv["has_7d"] else "5-HOUR",
-        "title_bot": "7-DAY" if work and work["has_7d"] else "5-HOUR",
-        "limit_5h": p_pct,
-        "reset_5h_sec": p_rst,
-        "limit_7d": w_pct,
-        "reset_7d_sec": w_rst,
-        "priv_detail": _detail_with_timestamps(priv),
-        "work_detail": _detail_with_timestamps(work),
-        "priv_status": st_priv,
-        "work_status": st_work,
-        "pace": pace,
-        "eta_sec": eta,
-    }, st
+    entries = []
+    for acc_id, label, path in sources:
+        data, st = _fetch_single_codex(path)
+        entries.append((acc_id, label, data, st))
+    legacy_dual = (len(sources) == 2 and sources[0][0] == "gpt-prv" and sources[1][0] == "gpt-brf")
+    return _combine_multi_accounts("gpt", entries, legacy_dual=legacy_dual)
 
 
-# ---------------- 3. GLM / z.ai Coding Plan (API Key) ----------------
+# ---------------- 3. GLM / z.ai Coding Plan (API Key, 1..N accounts) ----------------
 
-def fetch_glm():
-    keys = _keys()
-    key = (keys.get("z_ai_key") or "").strip()
+def _fetch_single_glm(key):
+    key = (key or "").strip()
     if not key:
         return None, "No API key"
     try:
@@ -540,15 +710,42 @@ def fetch_glm():
     if pct7 == 0.0 and len(limits) >= 2:
         pct7 = float(limits[1].get("percentage") or 0.0)
         r7 = _parse_iso_to_sec_remaining(limits[1].get("nextResetTime"))
-    pace, eta = _compute_pace("glm", pct5)
     return {
-        "limit_5h": pct5,
-        "reset_5h_sec": r5,
-        "limit_7d": pct7,
-        "reset_7d_sec": r7,
-        "pace": pace,
-        "eta_sec": eta,
+        "has_5h": True,
+        "has_7d": True,
+        "pct5": pct5,
+        "r5": r5,
+        "pct7": pct7,
+        "r7": r7,
     }, "OK"
+
+
+def fetch_glm():
+    keys = _keys()
+    primary_key = (keys.get("z_ai_key") or "").strip()
+    extras = [ex for ex in load_extra_accounts("glm") if ex.get("api_key")]
+    sources = []
+    if primary_key:
+        sources.append(("glm-main", "GLM", primary_key))
+    for ex in extras:
+        sources.append((ex["id"], ex["label"], ex["api_key"]))
+    if not sources:
+        return None, "No API key"
+    if len(sources) == 1:
+        res, st = _fetch_single_glm(sources[0][2])
+        if res is None:
+            return None, st
+        pace, eta = _compute_pace("glm", res["pct5"])
+        return {
+            "limit_5h": res["pct5"],
+            "reset_5h_sec": res["r5"],
+            "limit_7d": res["pct7"],
+            "reset_7d_sec": res["r7"],
+            "pace": pace,
+            "eta_sec": eta,
+        }, "OK"
+    entries = [(acc_id, label, *_fetch_single_glm(k)) for acc_id, label, k in sources]
+    return _combine_multi_accounts("glm", entries)
 
 
 # ---------------- 4. Kimi (kimi.ai / Kimi Code OAuth + Auto-Refresh) ----------------
@@ -556,7 +753,7 @@ def fetch_glm():
 KIMI_CLIENT_ID = "17e5f671-d194-4dfb-9706-5516cb48c098"
 
 
-def _refresh_kimi_token(cred):
+def _refresh_kimi_token(cred, cred_path=None):
     if cred.get(SOURCE_FIELD):
         return False
     rt = cred.get("refresh_token")
@@ -578,24 +775,23 @@ def _refresh_kimi_token(cred):
         if resp.get("refresh_token"):
             cred["refresh_token"] = resp["refresh_token"]
         cred["expires_at"] = int(time.time() + int(resp.get("expires_in") or 900))
-        _write_json_secure(KIMI_CRED_PATH, cred)
+        _write_json_secure(cred_path or KIMI_CRED_PATH, cred)
         return True
     return False
 
 
-def fetch_kimi():
-    cred = read_credential(KIMI_CRED_PATH)
-    keys = _keys()
+def _fetch_single_kimi(cred_path=None, api_key=None):
+    cred = read_credential(cred_path) if cred_path else None
     token = None
     if cred and cred.get("access_token"):
         if time.time() > float(cred.get("expires_at") or 0) - 60:
             try:
-                _refresh_kimi_token(cred)
+                _refresh_kimi_token(cred, cred_path)
             except Exception:
                 pass
         token = cred.get("access_token")
-    else:
-        token = (keys.get("kimi_token") or "").strip()
+    elif api_key:
+        token = api_key.strip()
     if not token:
         return None, "No token"
 
@@ -610,7 +806,7 @@ def fetch_kimi():
     except urllib.error.HTTPError as e:
         if e.code == 401 and cred:
             try:
-                if _refresh_kimi_token(cred):
+                if _refresh_kimi_token(cred, cred_path):
                     data = _call(cred["access_token"])
                 else:
                     return None, "HTTP 401"
@@ -660,17 +856,46 @@ def fetch_kimi():
             pct5, r5, has5 = pct, rst, True
         else:
             pct7, r7, has7 = pct, rst, True
-    pace, eta = _compute_pace("kimi", pct5)
     return {
         "has_5h": has5,
         "has_7d": has7,
-        "limit_5h": pct5,
-        "reset_5h_sec": r5,
-        "limit_7d": pct7,
-        "reset_7d_sec": r7,
-        "pace": pace,
-        "eta_sec": eta,
+        "pct5": pct5,
+        "r5": r5,
+        "pct7": pct7,
+        "r7": r7,
     }, "OK"
+
+
+def fetch_kimi():
+    keys = _keys()
+    primary_key = (keys.get("kimi_token") or "").strip()
+    sources = []
+    if os.path.exists(KIMI_CRED_PATH) or primary_key:
+        sources.append(("kimi-main", "Kimi", KIMI_CRED_PATH if os.path.exists(KIMI_CRED_PATH) else None, primary_key))
+    for ex in load_extra_accounts("kimi"):
+        cp = (SECRETS_DIR / ex["cred_file"]) if ex.get("cred_file") else None
+        if (cp and os.path.exists(cp)) or ex.get("api_key"):
+            sources.append((ex["id"], ex["label"], cp if (cp and os.path.exists(cp)) else None, ex.get("api_key") or ""))
+    if not sources:
+        return None, "No token"
+    if len(sources) == 1:
+        _, _, cp, ak = sources[0]
+        res, st = _fetch_single_kimi(cp, ak)
+        if res is None:
+            return None, st
+        pace, eta = _compute_pace("kimi", res["pct5"])
+        return {
+            "has_5h": res["has_5h"],
+            "has_7d": res["has_7d"],
+            "limit_5h": res["pct5"],
+            "reset_5h_sec": res["r5"],
+            "limit_7d": res["pct7"],
+            "reset_7d_sec": res["r7"],
+            "pace": pace,
+            "eta_sec": eta,
+        }, "OK"
+    entries = [(acc_id, label, *_fetch_single_kimi(cp, ak)) for acc_id, label, cp, ak in sources]
+    return _combine_multi_accounts("kimi", entries)
 
 
 # ---------------- 5. Grok (xAI CLI Proxy OIDC + Auto-Refresh) ----------------
@@ -684,7 +909,7 @@ def _get_grok_entry(auth):
     return None, None
 
 
-def _refresh_grok_token(auth):
+def _refresh_grok_token(auth, cred_path=None):
     if auth.get(SOURCE_FIELD):
         return False
     k, entry = _get_grok_entry(auth)
@@ -715,27 +940,26 @@ def _refresh_grok_token(auth):
             exp_dt = datetime.fromtimestamp(time.time() + int(resp["expires_in"]), tz=timezone.utc)
             entry["expires_at"] = exp_dt.isoformat()
         auth[k] = entry
-        _write_json_secure(GROK_AUTH_PATH, auth)
+        _write_json_secure(cred_path or GROK_AUTH_PATH, auth)
         return True
     return False
 
 
-def fetch_grok():
-    auth = read_credential(GROK_AUTH_PATH)
-    keys = _keys()
+def _fetch_single_grok(cred_path=None, api_key=None):
+    auth = read_credential(cred_path) if cred_path else None
     _, entry = _get_grok_entry(auth) if auth else (None, None)
     token = None
     if entry:
         exp_rem = _parse_iso_to_sec_remaining(entry.get("expires_at"))
         if entry.get("expires_at") and exp_rem < 120:
             try:
-                _refresh_grok_token(auth)
+                _refresh_grok_token(auth, cred_path)
                 _, entry = _get_grok_entry(auth)
             except Exception:
                 pass
         token = entry.get("key")
-    else:
-        token = (keys.get("grok_key") or "").strip()
+    elif api_key:
+        token = api_key.strip()
 
     if not token:
         return None, "No token"
@@ -752,7 +976,7 @@ def fetch_grok():
     try:
         data = _call(token)
     except urllib.error.HTTPError as e:
-        if e.code == 401 and auth and _refresh_grok_token(auth):
+        if e.code == 401 and auth and _refresh_grok_token(auth, cred_path):
             _, entry = _get_grok_entry(auth)
             data = _call(entry["key"])
         else:
@@ -774,22 +998,51 @@ def fetch_grok():
     else:
         pct5, r5, pct7, r7 = pct, r_sec, pct, r_sec
         has_5h, has_7d = True, False
-    pace, eta = _compute_pace("grok", pct)
     return {
         "has_5h": has_5h,
         "has_7d": has_7d,
-        "limit_5h": pct5,
-        "reset_5h_sec": r5,
-        "limit_7d": pct7,
-        "reset_7d_sec": r7,
-        "pace": pace,
-        "eta_sec": eta,
+        "pct5": pct5,
+        "r5": r5,
+        "pct7": pct7,
+        "r7": r7,
     }, "OK"
 
 
-# ---------------- 6. Gemini (Google Gemini CLI OAuth + Auto-Refresh) ----------------
+def fetch_grok():
+    keys = _keys()
+    primary_key = (keys.get("grok_key") or "").strip()
+    sources = []
+    if os.path.exists(GROK_AUTH_PATH) or primary_key:
+        sources.append(("grok-main", "Grok", GROK_AUTH_PATH if os.path.exists(GROK_AUTH_PATH) else None, primary_key))
+    for ex in load_extra_accounts("grok"):
+        cp = (SECRETS_DIR / ex["cred_file"]) if ex.get("cred_file") else None
+        if (cp and os.path.exists(cp)) or ex.get("api_key"):
+            sources.append((ex["id"], ex["label"], cp if (cp and os.path.exists(cp)) else None, ex.get("api_key") or ""))
+    if not sources:
+        return None, "No token"
+    if len(sources) == 1:
+        _, _, cp, ak = sources[0]
+        res, st = _fetch_single_grok(cp, ak)
+        if res is None:
+            return None, st
+        pace, eta = _compute_pace("grok", res["pct7"] if res["has_7d"] and not res["has_5h"] else res["pct5"])
+        return {
+            "has_5h": res["has_5h"],
+            "has_7d": res["has_7d"],
+            "limit_5h": res["pct5"],
+            "reset_5h_sec": res["r5"],
+            "limit_7d": res["pct7"],
+            "reset_7d_sec": res["r7"],
+            "pace": pace,
+            "eta_sec": eta,
+        }, "OK"
+    entries = [(acc_id, label, *_fetch_single_grok(cp, ak)) for acc_id, label, cp, ak in sources]
+    return _combine_multi_accounts("grok", entries)
 
-def _refresh_gemini_token(cred):
+
+# ---------------- 6. Gemini (Google Gemini CLI OAuth + Auto-Refresh, 1..N accounts) ----------------
+
+def _refresh_gemini_token(cred, cred_path=None):
     if cred.get(SOURCE_FIELD):
         return False
     rt = cred.get("refresh_token")
@@ -814,15 +1067,14 @@ def _refresh_gemini_token(cred):
         cred["access_token"] = resp["access_token"]
         if resp.get("expires_in"):
             cred["expiry_date"] = int((time.time() + int(resp["expires_in"])) * 1000)
-        _write_json_secure(GEMINI_CRED_PATH, cred)
+        _write_json_secure(cred_path or GEMINI_CRED_PATH, cred)
         return True
     return False
 
 
-def fetch_gemini():
-    cred = read_credential(GEMINI_CRED_PATH) or {}
-    keys = _keys()
-    token = cred.get("access_token") or (keys.get("gemini_token") or "").strip()
+def _fetch_single_gemini(cred_path=None, api_key=None):
+    cred = (read_credential(cred_path) or {}) if cred_path else {}
+    token = cred.get("access_token") or (api_key or "").strip()
     if not token:
         return None, "No token"
 
@@ -831,13 +1083,11 @@ def fetch_gemini():
         exp = exp / 1000.0
     if cred.get("refresh_token") and exp and time.time() > (exp - 120):
         try:
-            _refresh_gemini_token(cred)
+            _refresh_gemini_token(cred, cred_path)
             token = cred.get("access_token") or token
         except Exception:
             pass
 
-    # Server-side quota grouping depends on the 'aidev_client' token in the User-Agent;
-    # without it, the Gemini quota group is omitted from the response.
     UA = ("antigravity/cli/1.5.19 (aidev_client; os_type=linux; "
           "arch=arm64; cl=1031513713; auth_method=consumer)")
 
@@ -857,10 +1107,10 @@ def fetch_gemini():
             refreshed = False
             if cred.get("refresh_token"):
                 try:
-                    refreshed = bool(_refresh_gemini_token(cred))
+                    refreshed = bool(_refresh_gemini_token(cred, cred_path))
                 except Exception:
                     refreshed = False
-            if not refreshed:
+            if not refreshed and cred_path == GEMINI_CRED_PATH:
                 import shutil, subprocess
                 agy_bin = shutil.which("agy")
                 if agy_bin:
@@ -889,7 +1139,6 @@ def fetch_gemini():
     except Exception as e:
         return None, type(e).__name__
 
-    # Gemini-Gruppe waehlen (Fallback: erste Gruppe)
     groups = data.get("groups") or []
     gem = None
     for g in groups:
@@ -916,17 +1165,46 @@ def fetch_gemini():
         elif "week" in win:
             has7 = True
             pct7, r7 = used, rst
-    pace, eta = _compute_pace("gemini", pct5)
     return {
         "has_5h": has5,
         "has_7d": has7,
-        "limit_5h": pct5,
-        "reset_5h_sec": r5,
-        "limit_7d": pct7,
-        "reset_7d_sec": r7,
-        "pace": pace,
-        "eta_sec": eta,
+        "pct5": pct5,
+        "r5": r5,
+        "pct7": pct7,
+        "r7": r7,
     }, "OK"
+
+
+def fetch_gemini():
+    keys = _keys()
+    primary_key = (keys.get("gemini_token") or "").strip()
+    sources = []
+    if os.path.exists(GEMINI_CRED_PATH) or primary_key:
+        sources.append(("gemini-main", "Gemini", GEMINI_CRED_PATH if os.path.exists(GEMINI_CRED_PATH) else None, primary_key))
+    for ex in load_extra_accounts("gemini"):
+        cp = (SECRETS_DIR / ex["cred_file"]) if ex.get("cred_file") else None
+        if (cp and os.path.exists(cp)) or ex.get("api_key"):
+            sources.append((ex["id"], ex["label"], cp if (cp and os.path.exists(cp)) else None, ex.get("api_key") or ""))
+    if not sources:
+        return None, "No token"
+    if len(sources) == 1:
+        _, _, cp, ak = sources[0]
+        res, st = _fetch_single_gemini(cp, ak)
+        if res is None:
+            return None, st
+        pace, eta = _compute_pace("gemini", res["pct5"])
+        return {
+            "has_5h": res["has_5h"],
+            "has_7d": res["has_7d"],
+            "limit_5h": res["pct5"],
+            "reset_5h_sec": res["r5"],
+            "limit_7d": res["pct7"],
+            "reset_7d_sec": res["r7"],
+            "pace": pace,
+            "eta_sec": eta,
+        }, "OK"
+    entries = [(acc_id, label, *_fetch_single_gemini(cp, ak)) for acc_id, label, cp, ak in sources]
+    return _combine_multi_accounts("gemini", entries)
 
 
 FETCHERS = {
@@ -948,15 +1226,18 @@ def get_credentials_status():
         return isinstance(tokens, dict) and bool(tokens.get(field))
 
     keys = _keys()
+    extras = load_extra_accounts()
+    has_extra = {pid: any(ex["provider"] == pid for ex in extras) for pid in PROVIDER_IDS}
+    claude_files = (CLAUDE_CRED_PATH, CLAUDE_WORK_CRED_PATH)
     codex_files = (CODEX_AUTH_PATH, CODEX_WORK_AUTH_PATH)
     _, grok = _get_grok_entry(loaded_dict(GROK_AUTH_PATH))
     return {
-        "claude": nested_access(loaded_dict(CLAUDE_CRED_PATH), "claudeAiOauth", "accessToken"),
-        "gpt": any(nested_access(loaded_dict(path), "tokens", "access_token") for path in codex_files),
-        "gemini": bool(loaded_dict(GEMINI_CRED_PATH).get("access_token") or (keys.get("gemini_token") or "").strip()),
-        "glm": bool((keys.get("z_ai_key") or "").strip()),
-        "kimi": bool(loaded_dict(KIMI_CRED_PATH).get("access_token") or (keys.get("kimi_token") or "").strip()),
-        "grok": bool(grok or (keys.get("grok_key") or "").strip()),
+        "claude": any(nested_access(loaded_dict(p), "claudeAiOauth", "accessToken") for p in claude_files) or has_extra["claude"],
+        "gpt": any(nested_access(loaded_dict(path), "tokens", "access_token") for path in codex_files) or has_extra["gpt"],
+        "gemini": bool(loaded_dict(GEMINI_CRED_PATH).get("access_token") or (keys.get("gemini_token") or "").strip()) or has_extra["gemini"],
+        "glm": bool((keys.get("z_ai_key") or "").strip()) or has_extra["glm"],
+        "kimi": bool(loaded_dict(KIMI_CRED_PATH).get("access_token") or (keys.get("kimi_token") or "").strip()) or has_extra["kimi"],
+        "grok": bool(grok or (keys.get("grok_key") or "").strip()) or has_extra["grok"],
     }
 
 
@@ -1287,10 +1568,19 @@ def _fetch_claude_sessions_single(cred_path, account_label="privat", limit=25):
 
 
 def fetch_claude_sessions(limit=25):
-    """Fetch Claude Code remote sessions via /v1/code/sessions for primary and optional 2nd account."""
-    accounts = [("privat", CLAUDE_CRED_PATH)]
+    """Fetch Claude Code remote sessions via /v1/code/sessions for all configured Claude accounts (1..N)."""
+    accounts = []
+    if os.path.exists(CLAUDE_CRED_PATH):
+        accounts.append(("privat", CLAUDE_CRED_PATH))
     if os.path.exists(CLAUDE_WORK_CRED_PATH):
         accounts.append(("beruf", CLAUDE_WORK_CRED_PATH))
+    for ex in load_extra_accounts("claude"):
+        if ex.get("cred_file"):
+            p = SECRETS_DIR / ex["cred_file"]
+            if os.path.exists(p):
+                accounts.append((ex["label"], p))
+    if not accounts:
+        accounts = [("privat", CLAUDE_CRED_PATH)]
 
     combined = []
     seen_ids = set()

@@ -22,12 +22,12 @@ Melde dich zuerst wie gewohnt in deinen KI-CLIs an (z. B. Claude Code, Codex, Ge
 
 **macOS / Linux / Raspberry Pi:**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.0.3/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.1.0/install.sh | bash
 ```
 
 **Windows (PowerShell):**
 ```powershell
-irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.0.3/install.ps1 | iex
+irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.1.0/install.ps1 | iex
 ```
 
 > **Lieber erst in den Code schauen?** Einfach manuell klonen und starten:
@@ -81,6 +81,14 @@ Der Assistent zeigt die erkannten Anmeldungen vor dem Speichern an. Der Leitstan
 - `--oauth gemini=PFAD_ZUR_JSON` importiert aus einer expliziten Datei. Unterstützte Anmeldungen für dieses Argument sind `claude`, `codex`, `codex-work`, `gemini`, `kimi` und `grok`. `--replace` ersetzt bereits vorhandene Monitor-Kopien der ausgewählten Anmeldungen.
 
 Beim normalen Import kopiert der Assistent nur das Zugriffstoken und die für die Abfrage nötigen Felder. Bei dateibasierten Anmeldungen liest der Monitor neuere Zugriffstokens aus der ursprünglichen CLI-Datei nach. Die Anbieter-CLI bleibt für die Verlängerung ihrer eigenen Anmeldung zuständig. Bei Importen aus einem Schlüsselbund kannst du die Kopie mit `--keyring --replace` erneuern. `--owned-oauth ANMELDUNG=DATEI` übernimmt zusätzlich Refresh-Daten für eine separate, nur vom Monitor genutzte Anmeldung.
+
+## Mehrere Konten (1 bis N pro Anbieter)
+
+Das Dashboard unterstützt **beliebig viele Konten** bei allen 6 Anbietern (`Claude`, `GPT/Codex`, `Gemini`, `Kimi`, `GLM`, `Grok`) — ganz ohne JSON-Dateien von Hand anzufassen:
+
+- **1-Klick-Auto-Suche:** Öffne `/settings` und klicke auf **🔍 Konten automatisch suchen**. Die App durchsucht automatisch dein Home- und `~/.config`-Verzeichnis (`~/.claude*`, `~/.codex*`, `~/.gemini*`, `~/.kimi*`, `~/.grok*`), benennt jedes Profil nach dem Ordner (z. B. `~/.claude-kunde1` → `Claude Kunde1`) und überspringt Duplikate automatisch.
+- **Zusätzliche API-Keys:** Über **+ Weiteres API-Key-Konto hinzufügen** in `/settings` kannst du beliebig viele `GLM`-, `Kimi`-, `Grok`- oder `Gemini`-Keys mit eigenem Namen anlegen und wieder entfernen.
+- **Flexibles Display (2 bis 20+ Konten):** Im Tacho-Modus werden maximal 4 Tachos pro Zeile angezeigt (ab 9 Konten sanft per Finger-Swipe scrollbar, ohne Scrollbalken); im **LED Bars (Horizontal)**-Modus skaliert die Liste beliebig weiter.
 
 ## Sprache und Einstellungen
 

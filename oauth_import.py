@@ -26,20 +26,21 @@ SOURCE_FIELD = "_ai_limits_source"
 def normalize_oauth(slot, value, *, include_refresh=False):
     if not isinstance(value, dict):
         return None
-    if slot in ("claude", "claude-work"):
+    kind = str(slot or "").split("-")[0]
+    if kind == "claude":
         group, fields, refresh = "claudeAiOauth", ("accessToken", "expiresAt"), ("refreshToken",)
-    elif slot in ("codex", "codex-work"):
+    elif kind in ("codex", "gpt"):
         group, fields, refresh = "tokens", ("access_token", "account_id"), ("refresh_token", "client_id")
-    elif slot == "grok":
+    elif kind == "grok":
         group = "https://accounts.x.ai/sign-in"
         if group not in value:
             group = next((key for key, item in value.items() if isinstance(item, dict) and item.get("key")), None)
             if group is None:
                 return None
         fields, refresh = ("key", "expires_at"), ("refresh_token", "oidc_client_id", "oidc_issuer")
-    elif slot == "gemini":
+    elif kind == "gemini":
         group, fields, refresh = None, ("access_token", "expiry_date"), ("refresh_token", "client_id", "client_secret")
-    elif slot == "kimi":
+    elif kind == "kimi":
         group, fields, refresh = None, ("access_token", "expires_at"), ("refresh_token",)
         if "access_token" not in value:
             value = {
@@ -54,10 +55,10 @@ def normalize_oauth(slot, value, *, include_refresh=False):
         return None
     permitted = fields + refresh if include_refresh else fields
     clean = {key: tokens[key] for key in permitted if key in tokens and type(tokens[key]) in (int, float, str)}
-    if slot == "codex" or slot == "codex-work":
+    if kind in ("codex", "gpt"):
         if include_refresh and isinstance(value.get("client_id"), str):
             clean.setdefault("client_id", value["client_id"])
-    if slot == "kimi" and isinstance(clean.get("expires_at"), (int, float)) and clean["expires_at"] > 1e12:
+    if kind == "kimi" and isinstance(clean.get("expires_at"), (int, float)) and clean["expires_at"] > 1e12:
         clean["expires_at"] /= 1000
     return clean if group is None else {group: clean}
 

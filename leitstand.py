@@ -108,7 +108,11 @@ LEITSTAND_HTML = """<!DOCTYPE html>
   .main-split.no-sessions { grid-template-columns: 1fr; }
   .grid-wrap {
     display: flex; flex-direction: column; gap: 1.2vh; height: 100%; min-height: 0;
+    scrollbar-width: none; -ms-overflow-style: none;
   }
+  .grid-wrap::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  .grid-wrap.scrollable { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .grid-wrap.scrollable .gauge-row { flex: 0 0 auto; min-height: max(210px, 47%); }
   .gauge-row {
     display: grid; grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
     gap: 0.9vw; flex: 1; min-height: 0;
@@ -1044,6 +1048,38 @@ function expandCards(providers) {
       out.push({ id:p.id, histKey:p.id, name:providerName(p), pct:null, sub:null, rst:0, rst7d:0, err:true, winLbl:localizedStatus(p.status_msg) });
       continue;
     }
+    if (Array.isArray(p.accounts) && p.accounts.length > 0 && !(p.accounts.length === 2 && p.label_top === 'Pv' && p.label_bot === 'Bf')) {
+      const baseCol = Array.isArray(p.color) && p.color.length === 3 ? `rgb(${p.color.map(Number).join(',')})` : '';
+      for (const acc of p.accounts) {
+        const lbl = acc.label || providerName(p);
+        const histKey = acc.id || `${p.id}_${lbl}`;
+        if (!acc.ok) {
+          out.push({ id:p.id, histKey, name:lbl, color:baseCol, pct:null, sub:null, subLbl:'', rst:0, rstWin:'7d', rst7d:0, pct7d:0, pace:p.pace, etaSec:0, winLbl:localizedStatus(acc.status || p.status_msg), err:true });
+          continue;
+        }
+        const r5At = acc.reset_5h_at || (acc.r5 ? nowSec + acc.r5 : 0);
+        const r7At = acc.reset_7d_at || (acc.r7 ? nowSec + acc.r7 : 0);
+        if (acc.has_5h && acc.has_7d && acc.pct7 < 95) {
+          out.push({
+            id:p.id, histKey, name:lbl, color:baseCol,
+            pct:acc.pct5, sub:acc.pct7, subLbl:`7${tr('days')}: ${Math.round(acc.pct7)}%`,
+            rst:r5At || r7At, rstWin:r5At ? '5h' : '7d',
+            rst7d:r7At, pct7d:acc.pct7,
+            pace:p.pace, etaSec:p.eta_sec||0, winLbl:`5${tr('hours')} / 7${tr('days')}`, err:false
+          });
+        } else {
+          const use7 = acc.has_7d && (!acc.has_5h || acc.pct7 >= 95);
+          out.push({
+            id:p.id, histKey, name:lbl, color:baseCol,
+            pct:use7 ? acc.pct7 : acc.pct5, sub:null, subLbl:'',
+            rst:use7 ? r7At : r5At, rstWin:use7 ? '7d' : '5h',
+            rst7d:r7At, pct7d:acc.pct7 || 0,
+            pace:p.pace, etaSec:0, winLbl:use7 ? `7${tr('days')}` : `5${tr('hours')}`, err:false
+          });
+        }
+      }
+      continue;
+    }
     if ((p.id === 'claude' || p.id === 'gpt') && p.label_top === 'Pv' && p.label_bot === 'Bf') {
       const col1 = p.id === 'claude' ? 'rgb(232,123,79)' : 'rgb(16,163,127)';
       const col2 = p.id === 'claude' ? 'rgb(251,146,60)' : 'rgb(52,211,153)';
@@ -1214,8 +1250,18 @@ function paint(data) {
   const nowSec = Date.now() / 1000;
   const items = expandCards(data.providers || []);
   const hist = data.history || {};
-  const firstRowSize = items.length > 4 ? Math.ceil(items.length / 2) : items.length;
-  const rows = [items.slice(0, firstRowSize), items.slice(firstRowSize)];
+  const maxPerRow = 4;
+  const rows = [];
+  if (items.length <= maxPerRow) {
+    rows.push(items);
+  } else if (items.length <= maxPerRow * 2) {
+    const split = Math.ceil(items.length / 2);
+    rows.push(items.slice(0, split), items.slice(split));
+  } else {
+    for (let i = 0; i < items.length; i += maxPerRow) {
+      rows.push(items.slice(i, i + maxPerRow));
+    }
+  }
   const patchRowCards = (rowEl, cardHtmlArr) => {
     if (!rowEl) return;
     if (rowEl.children.length !== cardHtmlArr.length) {
@@ -1236,13 +1282,24 @@ function paint(data) {
       }
     });
   };
-  for (const [index, id] of ['rowTop', 'rowBot'].entries()) {
-    const row = document.getElementById(id);
-    const cards = rows[index];
-    row.style.setProperty('--columns', Math.max(1, cards.length));
-    row.toggleAttribute('data-single', cards.length <= 1);
-    row.hidden = index === 1 && !cards.length;
-    patchRowCards(row, cards.map(it => renderCard(it, hist, nowSec)));
+  const gridWrap = document.querySelector('.grid-wrap');
+  if (gridWrap) {
+    gridWrap.classList.toggle('scrollable', rows.length > 2);
+    while (gridWrap.children.length < Math.max(2, rows.length)) {
+      const sec = document.createElement('section');
+      sec.className = 'gauge-row';
+      gridWrap.appendChild(sec);
+    }
+    while (gridWrap.children.length > Math.max(2, rows.length)) {
+      gridWrap.lastElementChild.remove();
+    }
+    Array.from(gridWrap.children).forEach((row, index) => {
+      const cards = rows[index] || [];
+      row.style.setProperty('--columns', Math.max(1, cards.length));
+      row.toggleAttribute('data-single', cards.length <= 1);
+      row.hidden = index > 0 && !cards.length;
+      patchRowCards(row, cards.map(it => renderCard(it, hist, nowSec)));
+    });
   }
   const mb = document.getElementById('mobileBars');
   if (mb) {

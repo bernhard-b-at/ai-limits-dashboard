@@ -224,6 +224,10 @@ html[dir=rtl] .provider-row { direction: rtl; }
   <div class="card">
     <h2 data-text="credentials"></h2>
     <div class="muted" id="credSummary" style="margin-bottom:10px"></div>
+    <div class="btn-row" style="margin-bottom:12px">
+      <button id="btnDiscover" onclick="discoverAccounts()">🔍 Auto-detect CLI accounts</button>
+    </div>
+    <div class="muted" id="discoverFeedback" style="margin-bottom:10px"></div>
     <div class="grid2" style="margin-bottom:10px">
       <label>GLM / z.ai API Key<input type="password" autocomplete="off" id="key_zai"></label>
       <label>Gemini Token / API Key<input type="password" autocomplete="off" id="key_gemini"></label>
@@ -235,6 +239,24 @@ html[dir=rtl] .provider-row { direction: rtl; }
       <button onclick="forgetKeys()" data-text="forget_keys"></button>
     </div>
     <div class="muted" id="keyFeedback" style="margin-top:6px"></div>
+    <hr style="border:0;border-top:1px solid #2a2217;margin:14px 0 12px">
+    <div class="muted" id="extraAccHint" style="margin-bottom:8px">+ Add extra API-key account (multi-account for any provider)</div>
+    <div class="grid2" style="margin-bottom:8px">
+      <label>Provider
+        <select id="extra_provider">
+          <option value="glm">GLM / z.ai</option>
+          <option value="kimi">Kimi</option>
+          <option value="grok">Grok</option>
+          <option value="gemini">Gemini</option>
+        </select>
+      </label>
+      <label>Name / Label<input type="text" id="extra_label" placeholder="e.g. Client A / Team"></label>
+    </div>
+    <div style="display:flex;gap:8px;align-items:end;margin-bottom:8px">
+      <label style="flex:1">API Key / Token<input type="password" autocomplete="off" id="extra_key"></label>
+      <button onclick="addExtraAccount()">+ Add</button>
+    </div>
+    <div id="extraAccountsList"></div>
   </div>
 
   <div class="card">
@@ -353,7 +375,15 @@ async function refresh() {
     const rows = [];
     data.providers.forEach((p, idx) => {
       const uncfg = (p.configured === false);
-      if (!uncfg && (p.id === 'claude' || p.id === 'gpt') && p.label_top === 'Pv' && p.label_bot === 'Bf') {
+      if (!uncfg && Array.isArray(p.accounts) && p.accounts.length >= 2 && !(p.accounts.length === 2 && p.label_top === 'Pv' && p.label_bot === 'Bf')) {
+        p.accounts.forEach(acc => {
+          rows.push({
+            idx, id:p.id, name:acc.label || providerName(p), uncfg:!acc.ok,
+            status:localizedStatus(acc.status || p.status_msg),
+            has5:!!acc.has_5h, p5:acc.pct5||0, has7:!!acc.has_7d, p7:acc.pct7||0
+          });
+        });
+      } else if (!uncfg && (p.id === 'claude' || p.id === 'gpt') && p.label_top === 'Pv' && p.label_bot === 'Bf') {
         const mk = (name, det, fbPct, fbHas) => {
           if (det) {
             rows.push({ idx, id:p.id, name, uncfg:false, has5:!!det.has_5h, p5:det.pct5||0, has7:!!det.has_7d, p7:det.pct7||0 });
@@ -477,6 +507,92 @@ async function forgetKeys() {
     setTimeout(refresh, 1500);
   }
 }
+async function loadExtraAccounts() {
+  const isDe = (activeLanguage || '').startsWith('de');
+  const btn = document.getElementById('btnDiscover');
+  if (btn) btn.textContent = isDe ? '🔍 Konten automatisch suchen' : '🔍 Auto-detect CLI accounts';
+  const hint = document.getElementById('extraAccHint');
+  if (hint) hint.textContent = isDe
+    ? '+ Weiteres API-Key-Konto hinzufügen (beliebig viele pro Anbieter)'
+    : '+ Add extra API-key account (unlimited per provider)';
+  try {
+    const r = await fetch('/api/accounts');
+    if (!r.ok) return;
+    const list = await r.json();
+    const wrap = document.getElementById('extraAccountsList');
+    if (!wrap) return;
+    if (!Array.isArray(list) || !list.length) {
+      wrap.innerHTML = '';
+      return;
+    }
+    wrap.innerHTML = list.map(a => `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid #2b2217;border-radius:6px;margin-top:6px;background:#0e0b08">
+        <div><strong>${escapeHtml(a.label)}</strong> <span class="muted">(${escapeHtml(a.provider.toUpperCase())} · ${a.kind === 'oauth' ? 'CLI' : 'API Key'})</span></div>
+        <button type="button" style="padding:4px 9px;min-height:28px" onclick="removeExtraAccount('${escapeHtml(a.id)}')">✕</button>
+      </div>`).join('');
+  } catch {}
+}
+async function discoverAccounts() {
+  const isDe = (activeLanguage || '').startsWith('de');
+  const fb = document.getElementById('discoverFeedback');
+  if (fb) fb.textContent = isDe ? 'Suche lokale CLI-Konten…' : 'Scanning local CLI sign-ins…';
+  try {
+    const res = await fetch('/api/discover', { method:'POST', headers:{'Content-Type':'application/json'}, body: '{}' });
+    const data = await res.json();
+    if (!res.ok) throw new Error('failed');
+    const items = data.discovered || [];
+    const added = items.filter(x => x.status === 'added');
+    if (added.length) {
+      fb.textContent = (isDe ? `✓ ${added.length} neue(s) Konto/Konten gefunden: ` : `✓ Found ${added.length} new account(s): `)
+        + added.map(x => x.label).join(', ');
+    } else if (items.length) {
+      fb.textContent = isDe
+        ? `✓ Alle ${items.length} lokalen CLI-Konten sind bereits verbunden.`
+        : `✓ All ${items.length} local CLI account(s) are already connected.`;
+    } else {
+      fb.textContent = isDe
+        ? 'Keine weiteren lokalen CLI-Logins (~/.claude*, ~/.codex*, ~/.gemini*, …) gefunden.'
+        : 'No additional local CLI logins (~/.claude*, ~/.codex*, ~/.gemini*, …) found.';
+    }
+    loadExtraAccounts();
+    setTimeout(refresh, 1200);
+  } catch {
+    if (fb) fb.textContent = tr('save_failed');
+  }
+}
+async function addExtraAccount() {
+  const provider = document.getElementById('extra_provider').value;
+  const label = document.getElementById('extra_label').value.trim();
+  const api_key = document.getElementById('extra_key').value.trim();
+  if (!api_key) {
+    document.getElementById('keyFeedback').textContent = tr('enter_key');
+    return;
+  }
+  try {
+    const res = await fetch('/api/accounts', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ action:'add', provider, label, api_key }),
+    });
+    if (!res.ok) throw new Error('failed');
+    document.getElementById('extra_label').value = '';
+    document.getElementById('extra_key').value = '';
+    document.getElementById('keyFeedback').textContent = tr('keys_saved');
+    loadExtraAccounts();
+    setTimeout(refresh, 1200);
+  } catch {
+    document.getElementById('keyFeedback').textContent = tr('keys_failed');
+  }
+}
+async function removeExtraAccount(id) {
+  try {
+    await fetch('/api/accounts', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ action:'remove', id }),
+    });
+    loadExtraAccounts();
+    setTimeout(refresh, 800);
+  } catch {}
+}
 function saveDevicePrefs() {
   try {
     localStorage.setItem('aiLimitsLayout', document.getElementById('cfg_layout').value || 'auto');
@@ -545,8 +661,9 @@ async function saveCfg() {
   }, true);
 })();
 
-connectLanguagePicker(refresh);
+connectLanguagePicker(() => { refresh(); loadExtraAccounts(); });
 refresh();
+loadExtraAccounts();
 setInterval(refresh, 2500);
 </script>
 </body>
@@ -720,6 +837,18 @@ def start_web_server(get_state_fn, update_config_fn, handle_action_fn, save_limi
                     self._send_json({"error": "not found"}, 404)
             elif self.path == "/api/state":
                 self._send_json(get_state_fn())
+            elif self.path == "/api/accounts":
+                import fetcher as _fetcher
+                items = [
+                    {
+                        "id": a["id"],
+                        "provider": a["provider"],
+                        "label": a["label"],
+                        "kind": "api_key" if a.get("api_key") else "oauth",
+                    }
+                    for a in _fetcher.load_extra_accounts()
+                ]
+                self._send_json(items)
             elif self.path == "/api/summary":
                 st = get_state_fn()
                 summary = {
@@ -823,6 +952,32 @@ def start_web_server(get_state_fn, update_config_fn, handle_action_fn, save_limi
                     save_limits_fn(data)
                 elif self.path == "/api/keys":
                     save_keys_fn(data)
+                elif self.path == "/api/discover":
+                    import setup_monitor as _setup_monitor
+                    discovered = _setup_monitor.auto_discover_and_import()
+                    try:
+                        handle_action_fn({"action": "refresh_now"})
+                    except Exception:
+                        pass
+                    self._send_json({"ok": True, "discovered": discovered})
+                    return
+                elif self.path == "/api/accounts":
+                    import fetcher as _fetcher
+                    act = data.get("action")
+                    if act == "add":
+                        _fetcher.add_extra_account(
+                            data.get("provider", ""),
+                            data.get("label", ""),
+                            api_key=data.get("api_key", ""),
+                        )
+                    elif act == "remove":
+                        _fetcher.remove_extra_account(data.get("id", ""))
+                    else:
+                        raise ValueError("invalid account action")
+                    try:
+                        handle_action_fn({"action": "refresh_now"})
+                    except Exception:
+                        pass
                 else:
                     self._send_json({"error": "not found"}, 404)
                     return

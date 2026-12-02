@@ -22,12 +22,12 @@ Sign in to the AI CLIs you already use (Claude Code, Codex, Gemini CLI, Kimi, Gr
 
 **macOS / Linux / Raspberry Pi:**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.0.3/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.1.0/install.sh | bash
 ```
 
 **Windows (PowerShell):**
 ```powershell
-irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.0.3/install.ps1 | iex
+irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.1.0/install.ps1 | iex
 ```
 
 > **Prefer to inspect before running?** Clone and run manually instead:
@@ -61,6 +61,14 @@ irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.0.3/i
 
 Manual server start: `python3 mac_server.py --open` (Windows: `py -3 mac_server.py --open`).
 If port `8080` is occupied by another app, the server automatically falls back to the next free port (`8081`–`8099`). If another instance of AI Limits Monitor is already running, it opens that running instance directly. Set `AI_LIMITS_PORT` to pin a specific port.
+
+## Multiple Accounts (1 to N per Provider)
+
+AI Limits Dashboard supports **unlimited accounts** across all 6 providers (`Claude`, `GPT/Codex`, `Gemini`, `Kimi`, `GLM`, `Grok`) — no manual JSON editing required:
+
+- **One-Click Auto-Detect:** Open `/settings` and click **🔍 Auto-detect CLI accounts**. The app automatically scans your home and `~/.config` folders (`~/.claude*`, `~/.codex*`, `~/.gemini*`, `~/.kimi*`, `~/.grok*`), names each profile after its folder (e.g. `~/.claude-clientA` → `Claude ClientA`), and deduplicates identical tokens.
+- **Extra API Keys:** Use **+ Add extra API-key account** in `/settings` to add as many `GLM`, `Kimi`, `Grok`, or `Gemini` keys as you need with custom labels.
+- **Flexible Layout (2 to 20+ Accounts):** The Tacho grid caps each row at 4 gauges and switches to smooth swipe-scrolling for 9+ accounts, while the horizontal **LED Bars** mode scales effortlessly to any count.
 
 ## Language & Settings (22 Languages)
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.1.0 — Unlimited Multi-Account Auto-Discovery, Flexible N-Account Grid & Touchscreen Swipe
+
+- **Unlimited Accounts per Provider (1..N):** All 6 providers (`Claude`, `GPT/Codex`, `Gemini`, `Kimi`, `GLM`, `Grok`) now support arbitrary numbers of accounts via `secrets/accounts.json` while remaining 100% backwards-compatible with existing single- and dual-account setups.
+- **One-Click CLI Auto-Discovery (`setup_monitor.py` & `/settings`):** Click **Auto-detect CLI accounts** (`POST /api/discover`) to automatically scan `~/.claude*`, `~/.codex*`, `~/.gemini*`, `~/.kimi*`, `~/.grok*`, and `~/.config/*` for all local profiles, derive human-readable labels from folder names, and deduplicate by path & token fingerprint.
+- **Extra API-Key Account Manager (`/settings`):** Add or remove unlimited additional API-key accounts (`GLM`, `Kimi`, `Grok`, `Gemini`) directly in `/settings` (`GET/POST /api/accounts`).
+- **Flexible Dashboard Grid (1 to 20+ Accounts):** Tacho view caps rows at 4 gauges per row and smoothly enables swipe-scrolling for 9+ accounts so gauges never squish; horizontal LED bars scale effortlessly in 1 or 2 columns.
+- **Per-Device Display Layout & Rotation:** `Display Layout` (`Auto`, `Tacho Desktop`, `Tacho Compact 4.3″ DSI`, `LED Bars Horizontal`) and `Screen Rotation` (`0° / 90° / 180° / 270°`) are now stored strictly per device (`localStorage`) so a 4.3″ Pi and a 4K desktop monitor never overwrite each other.
+- **Touchscreen Swipe-to-Scroll & Hidden Scrollbars:** Native-feeling pointer/touch drag-to-scroll with inertia (rotation-aware) and hidden scrollbars on `/leitstand` and `/settings`, plus Raspberry Pi 4.3″–7″ DSI/HDMI Wayland Kiosk auto-detection in `install.sh` (keeping 3.2″ SPI framebuffer support intact).
+- **Timeline Collision Solver:** 2-pass relaxation solver eliminates label overlaps across the entire 0%–100% 7-day reset timeline.
+
 ## v1.0.3 — Active CLI Refresh Guard, Settings Min-Interval Sync & Final i18n Cleanup
 
 - **Active CLI Refresh Guard (`oauth_import.py`):** `read_credential()` now preserves `_ai_limits_source` on reloaded CLI-linked credentials so the monitor's refresh guard actively blocks refresh attempts even if a refresh token is present (verified by new unit test `test_cli_linked_credential_preserves_source_and_skips_refresh`).

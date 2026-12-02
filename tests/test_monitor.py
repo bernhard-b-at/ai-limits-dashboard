@@ -240,3 +240,69 @@ class WebTests(TestCase):
             })[0],
             403,
         )
+
+
+class MultiAccountTests(TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.home = self.root / "home"
+        self.secrets = self.root / "secrets"
+        self.home.mkdir()
+        self.secrets.mkdir()
+
+    def test_auto_discovery_finds_many_profiles_and_deduplicates(self):
+        import setup_monitor
+        for dname, tok in (
+            (".claude", "tok-c1"),
+            (".claude-work", "tok-c2"),
+            (".claude-clientA", "tok-c3"),
+            (".claude-dup", "tok-c3"),  # duplicate token must be skipped
+        ):
+            d = self.home / dname
+            d.mkdir()
+            (d / ".credentials.json").write_text(json.dumps({
+                "claudeAiOauth": {"accessToken": tok, "expiresAt": 9999999999999}
+            }), encoding="utf-8")
+        for dname, tok in ((".gemini", "tok-g1"), (".gemini-team", "tok-g2")):
+            d = self.home / dname
+            d.mkdir()
+            (d / "oauth_creds.json").write_text(json.dumps({
+                "access_token": tok, "expiry_date": 9999999999999
+            }), encoding="utf-8")
+
+        with mock.patch.object(local_data, "SECRETS_DIR", self.secrets), \
+             mock.patch.object(fetcher, "SECRETS_DIR", self.secrets), \
+             mock.patch.object(fetcher, "ACCOUNTS_PATH", self.secrets / "accounts.json"):
+            res = setup_monitor.auto_discover_and_import(home=self.home)
+            added = [r for r in res if r["status"] == "added"]
+            self.assertEqual(len(added), 5)  # 3 unique Claude + 2 unique Gemini
+            # Second run should report all as existing and add 0 new
+            res2 = setup_monitor.auto_discover_and_import(home=self.home)
+            self.assertEqual([r for r in res2 if r["status"] == "added"], [])
+            extras = fetcher.load_extra_accounts()
+            self.assertEqual(len(extras), 2)  # 3rd Claude + 2nd Gemini in accounts.json
+
+    def test_add_remove_extra_accounts_and_multi_glm_fetch(self):
+        with mock.patch.object(fetcher, "SECRETS_DIR", self.secrets), \
+             mock.patch.object(fetcher, "ACCOUNTS_PATH", self.secrets / "accounts.json"), \
+             mock.patch.object(fetcher, "KEYS_PATH", str(self.secrets / "keys.json")):
+            e1 = fetcher.add_extra_account("glm", "Client A", api_key="k1")
+            e2 = fetcher.add_extra_account("glm", "Client B", api_key="k2")
+            self.assertEqual(len(fetcher.load_extra_accounts("glm")), 2)
+
+            fake_resp = {"data": {"limits": [
+                {"type": "TOKENS_LIMIT", "unit": 3, "percentage": 42, "nextResetTime": "2099-01-01T00:00:00Z"},
+                {"type": "TOKENS_LIMIT", "unit": 6, "percentage": 18, "nextResetTime": "2099-01-05T00:00:00Z"},
+            ]}}
+            with mock.patch.object(fetcher, "_http_json", return_value=fake_resp):
+                res, st = fetcher.fetch_glm()
+            self.assertEqual(st, "OK")
+            self.assertEqual(len(res["accounts"]), 2)
+            self.assertEqual([a["label"] for a in res["accounts"]], ["Client A", "Client B"])
+
+            self.assertTrue(fetcher.remove_extra_account(e1["id"]))
+            self.assertEqual(len(fetcher.load_extra_accounts("glm")), 1)
+            self.assertTrue(fetcher.remove_extra_account(e2["id"]))
+            self.assertEqual(len(fetcher.load_extra_accounts("glm")), 0)
