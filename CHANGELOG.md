@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.2 — Clean Legacy `labwc/autostart` Migration & Removal
+
+- **Clean Legacy `labwc/autostart` Cleanup (`install.sh`):** Both `AI_LIMITS_KIOSK=1` (upgrade from `v1.2.0`) and `AI_LIMITS_KIOSK=off` now remove the legacy `labwc/autostart` entry via `cleanup_legacy_labwc_autostart()` and delete `~/.config/labwc/autostart` if it becomes empty (preventing double-launch and ensuring `/etc/xdg/labwc/autostart` is never shadowed by an empty file, while preserving any custom user entries).
+
 ## v1.2.1 — Safe XDG Pi Kiosk Autostart & Clean `AI_LIMITS_KIOSK=off` Uninstall
 
 - **Safe XDG Desktop Autostart (`install.sh`):** Always registers `~/.config/autostart/ai-limits-kiosk.desktop` instead of creating `~/.config/labwc/autostart`, so Raspberry Pi OS desktop users never lose `/etc/xdg/labwc/autostart` (panel, wallpaper, and normal autostart apps).

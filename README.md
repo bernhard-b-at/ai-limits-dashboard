@@ -22,12 +22,12 @@ Sign in to the AI CLIs you already use (Claude Code, Codex, Gemini CLI, Kimi, Gr
 
 **macOS / Linux / Raspberry Pi:**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.2.1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.2.2/install.sh | bash
 ```
 
 **Windows (PowerShell):**
 ```powershell
-irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.2.1/install.ps1 | iex
+irm https://raw.githubusercontent.com/bernhard-b-at/ai-limits-dashboard/v1.2.2/install.ps1 | iex
 ```
 
 > **Prefer to inspect before running?** Clone and run manually instead:

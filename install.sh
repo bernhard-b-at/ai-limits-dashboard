@@ -4,7 +4,7 @@
 set -euo pipefail
 
 REPO_URL="${AI_LIMITS_REPO_URL:-https://github.com/bernhard-b-at/ai-limits-dashboard}"
-BRANCH="${AI_LIMITS_BRANCH:-v1.2.1}"
+BRANCH="${AI_LIMITS_BRANCH:-v1.2.2}"
 INSTALL_DIR="${AI_LIMITS_INSTALL_DIR:-$HOME/.ai-limits-monitor}"
 PORT="${AI_LIMITS_PORT:-8080}"
 
@@ -97,16 +97,25 @@ fi
 #     Disable: AI_LIMITS_KIOSK=off
 KIOSK_SCRIPT="$HOME/start-ai-limits-kiosk.sh"
 KIOSK_DESKTOP="$HOME/.config/autostart/ai-limits-kiosk.desktop"
+cleanup_legacy_labwc_autostart() {
+  local labwc_as="$HOME/.config/labwc/autostart"
+  if [ -f "$labwc_as" ]; then
+    grep -Fv "$KIOSK_SCRIPT" "$labwc_as" > "$labwc_as.tmp" 2>/dev/null || true
+    if grep -q '[^[:space:]]' "$labwc_as.tmp" 2>/dev/null; then
+      mv -f "$labwc_as.tmp" "$labwc_as"
+    else
+      rm -f "$labwc_as.tmp" "$labwc_as"
+    fi
+  fi
+}
+
 if [ "${AI_LIMITS_KIOSK:-}" = "off" ] || [ "${AI_LIMITS_KIOSK:-}" = "disable" ]; then
   info "Disabling persistent AI Limits Kiosk..."
   if command -v systemctl >/dev/null 2>&1; then
     systemctl --user disable --now ai-limits-dashboard.service >/dev/null 2>&1 || true
   fi
   rm -f "$HOME/.config/systemd/user/ai-limits-dashboard.service" "$KIOSK_DESKTOP" "$KIOSK_SCRIPT"
-  if [ -f "$HOME/.config/labwc/autostart" ]; then
-    grep -Fv "$KIOSK_SCRIPT" "$HOME/.config/labwc/autostart" > "$HOME/.config/labwc/autostart.tmp" 2>/dev/null || true
-    mv -f "$HOME/.config/labwc/autostart.tmp" "$HOME/.config/labwc/autostart"
-  fi
+  cleanup_legacy_labwc_autostart
   info "Kiosk disabled and cleaned up."
   exit 0
 fi
@@ -175,6 +184,7 @@ EOF
     chmod 755 "$KIOSK_SCRIPT"
 
     # Always use XDG desktop autostart so /etc/xdg/labwc/autostart (panel & desktop) is never shadowed
+    cleanup_legacy_labwc_autostart
     mkdir -p "$HOME/.config/autostart"
     cat > "$KIOSK_DESKTOP" <<EOF
 [Desktop Entry]
