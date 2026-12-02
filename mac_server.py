@@ -37,6 +37,8 @@ DEFAULT_CONFIG = {
     "night_end_hour": 7,
     "night_brightness": 30,
     "manual_dim": False,
+    "display_layout": "auto",
+    "display_rotation": 0,
 }
 
 lock = threading.Lock()

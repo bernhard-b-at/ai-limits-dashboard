@@ -528,6 +528,27 @@ LEITSTAND_HTML = """<!DOCTYPE html>
   .tl-mobile-list { display: none; }
   @media (max-width: 700px) { .telemetry { display: none !important; } }
 
+  /* User-selectable screen rotation (0 / 90 / 180 / 270) & display layout (compact 4.3" DSI / mobile) */
+  body[data-rot="180"] .shell { transform: rotate(180deg); transform-origin: center center; }
+  body[data-rot="90"] .shell {
+    position: fixed; top: 50%; left: 50%;
+    width: 100dvh; height: 100vw;
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
+  body[data-rot="270"] .shell {
+    position: fixed; top: 50%; left: 50%;
+    width: 100dvh; height: 100vw;
+    transform: translate(-50%, -50%) rotate(270deg);
+  }
+  body[data-layout="compact"] .timeline-bar { display: none !important; }
+  body[data-layout="compact"] .shell { grid-template-rows: auto 1fr auto; gap: 0.7vh; padding: 0.8vh 0.9vw; }
+  body[data-layout="compact"] .telemetry { display: none !important; }
+  body[data-layout="mobile"] .grid-wrap { display: none !important; }
+  body[data-layout="mobile"] .mobile-bars { display: flex !important; flex-direction: column; gap: 5px; }
+  body[data-layout="mobile"] .main-split { display: flex !important; flex-direction: column; gap: 8px; overflow-y: auto; }
+  body[data-layout="mobile"] .tl-stage { display: none !important; }
+  body[data-layout="mobile"] .tl-mobile-list { display: grid !important; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+
   @media (max-width: 640px) {
     html, body {
       position: static !important; height: auto !important; min-height: 100%;
@@ -1198,6 +1219,10 @@ function paint(data) {
   badge.className = 'pill' + (hasLive ? '' : ' demo');
 
   const sys = data.sys || {};
+  const layoutPref = (function(){ try { return localStorage.getItem('aiLimitsLayout'); } catch { return null; } })() || data.config?.display_layout || 'auto';
+  const rotPref = (function(){ try { return localStorage.getItem('aiLimitsRot'); } catch { return null; } })() ?? String(data.config?.display_rotation ?? 0);
+  document.body.dataset.layout = layoutPref;
+  document.body.dataset.rot = String(rotPref);
   const hasTemp = sys.temp !== undefined && sys.temp !== null && sys.temp > 0;
   const hasCpu = sys.cpu !== undefined && sys.cpu !== null;
   const hasRam = sys.ram !== undefined && sys.ram !== null;

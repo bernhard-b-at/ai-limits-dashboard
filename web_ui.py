@@ -21,6 +21,8 @@ CONFIG_RANGES = {
     "night_end_hour": (0, 23), "night_brightness": (1, 100),
 }
 MODES = {"overview", "tacho", "focus", "hud", "spotlight", "carousel", "settings"}
+DISPLAY_LAYOUTS = {"auto", "desktop", "compact", "mobile"}
+DISPLAY_ROTATIONS = {0, 90, 180, 270}
 
 
 def config_patch(data, defaults):
@@ -30,6 +32,12 @@ def config_patch(data, defaults):
             continue
         if key == "language":
             if not isinstance(value, str) or value not in (*NAMES, "auto"):
+                continue
+        elif key == "display_layout":
+            if not isinstance(value, str) or value not in DISPLAY_LAYOUTS:
+                continue
+        elif key == "display_rotation":
+            if type(value) is not int or value not in DISPLAY_ROTATIONS:
                 continue
         elif key == "enabled_providers":
             if value is not None and (
@@ -235,6 +243,22 @@ html[dir=rtl] .provider-row { direction: rtl; }
       <label data-pi hidden><span data-text="carousel_interval"></span><input type="number" id="cfg_carousel" min="3" max="120" onchange="saveCfg()"></label>
       <label><span data-text="threshold"></span><input type="number" id="cfg_alert" min="50" max="99" onchange="saveCfg()"></label>
       <label><span data-text="poll_interval"></span><input type="number" id="cfg_poll" min="120" max="3600" onchange="saveCfg()"></label>
+      <label><span data-text="display"></span>
+        <select id="cfg_layout" onchange="saveCfg()">
+          <option value="auto">Auto</option>
+          <option value="desktop">Desktop / 4K</option>
+          <option value="compact">Compact (4.3″ DSI 800×480)</option>
+          <option value="mobile">Mobile / LED Bars</option>
+        </select>
+      </label>
+      <label><span data-text="rotate"></span>
+        <select id="cfg_rot" onchange="saveCfg()">
+          <option value="0">0°</option>
+          <option value="90">90°</option>
+          <option value="180">180°</option>
+          <option value="270">270°</option>
+        </select>
+      </label>
       <label data-pi hidden><span data-text="night_start"></span><input type="number" id="cfg_nstart" min="0" max="23" onchange="saveCfg()"></label>
       <label data-pi hidden><span data-text="night_end"></span><input type="number" id="cfg_nend" min="0" max="23" onchange="saveCfg()"></label>
       <label data-pi hidden><span data-text="brightness"></span><input type="number" id="cfg_nbright" min="10" max="100" onchange="saveCfg()"></label>
@@ -313,6 +337,8 @@ async function refresh() {
     setVal('cfg_carousel', cfg.carousel_interval_sec);
     setVal('cfg_alert', cfg.alert_threshold);
     setVal('cfg_poll', cfg.poll_interval_sec);
+    setVal('cfg_layout', localStorage.getItem('aiLimitsLayout') || cfg.display_layout || 'auto');
+    setVal('cfg_rot', String(localStorage.getItem('aiLimitsRot') ?? cfg.display_rotation ?? 0));
     setVal('cfg_nstart', cfg.night_start_hour);
     setVal('cfg_nend', cfg.night_end_hour);
     setVal('cfg_nbright', cfg.night_brightness);
@@ -460,11 +486,19 @@ async function saveCfg() {
     night_end_hour: document.getElementById('cfg_nend').valueAsNumber,
     night_brightness: parseInt(document.getElementById('cfg_nbright').value) || 30,
     rotate_180: document.getElementById('cfg_rot180').checked,
+    display_layout: document.getElementById('cfg_layout').value || 'auto',
+    display_rotation: parseInt(document.getElementById('cfg_rot').value, 10) || 0,
     touch_swap_xy: document.getElementById('cfg_tswap').checked,
     touch_invert_x: document.getElementById('cfg_tinvx').checked,
     touch_invert_y: document.getElementById('cfg_tinvy').checked,
   };
-  await fetch('/api/config', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+  try {
+    localStorage.setItem('aiLimitsLayout', payload.display_layout);
+    localStorage.setItem('aiLimitsRot', String(payload.display_rotation));
+  } catch {}
+  try {
+    await fetch('/api/config', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+  } catch {}
   refresh();
 }
 
