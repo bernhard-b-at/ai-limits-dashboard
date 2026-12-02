@@ -244,15 +244,15 @@ html[dir=rtl] .provider-row { direction: rtl; }
       <label><span data-text="threshold"></span><input type="number" id="cfg_alert" min="50" max="99" onchange="saveCfg()"></label>
       <label><span data-text="poll_interval"></span><input type="number" id="cfg_poll" min="120" max="3600" onchange="saveCfg()"></label>
       <label><span data-text="display"></span>
-        <select id="cfg_layout" onchange="saveCfg()">
+        <select id="cfg_layout" onchange="saveDevicePrefs()">
           <option value="auto">Auto</option>
-          <option value="desktop">Desktop / 4K</option>
-          <option value="compact">Compact (4.3″ DSI 800×480)</option>
-          <option value="mobile">Mobile / LED Bars</option>
+          <option value="desktop">Tacho (Desktop / 4K)</option>
+          <option value="compact">Tacho Compact (4.3″ DSI 800×480)</option>
+          <option value="mobile">LED Bars (Horizontal)</option>
         </select>
       </label>
       <label><span data-text="rotate"></span>
-        <select id="cfg_rot" onchange="saveCfg()">
+        <select id="cfg_rot" onchange="saveDevicePrefs()">
           <option value="0">0°</option>
           <option value="90">90°</option>
           <option value="180">180°</option>
@@ -337,8 +337,8 @@ async function refresh() {
     setVal('cfg_carousel', cfg.carousel_interval_sec);
     setVal('cfg_alert', cfg.alert_threshold);
     setVal('cfg_poll', cfg.poll_interval_sec);
-    setVal('cfg_layout', localStorage.getItem('aiLimitsLayout') || cfg.display_layout || 'auto');
-    setVal('cfg_rot', String(localStorage.getItem('aiLimitsRot') ?? cfg.display_rotation ?? 0));
+    setVal('cfg_layout', (function(){ try { return localStorage.getItem('aiLimitsLayout'); } catch { return null; } })() || 'auto');
+    setVal('cfg_rot', (function(){ try { return localStorage.getItem('aiLimitsRot'); } catch { return null; } })() || '0');
     setVal('cfg_nstart', cfg.night_start_hour);
     setVal('cfg_nend', cfg.night_end_hour);
     setVal('cfg_nbright', cfg.night_brightness);
@@ -474,7 +474,14 @@ async function forgetKeys() {
     setTimeout(refresh, 1500);
   }
 }
+function saveDevicePrefs() {
+  try {
+    localStorage.setItem('aiLimitsLayout', document.getElementById('cfg_layout').value || 'auto');
+    localStorage.setItem('aiLimitsRot', String(parseInt(document.getElementById('cfg_rot').value, 10) || 0));
+  } catch {}
+}
 async function saveCfg() {
+  saveDevicePrefs();
   const payload = {
     demo_mode: document.getElementById('cfg_demo').checked,
     smart_focus_alert: document.getElementById('cfg_smart').checked,
@@ -486,16 +493,10 @@ async function saveCfg() {
     night_end_hour: document.getElementById('cfg_nend').valueAsNumber,
     night_brightness: parseInt(document.getElementById('cfg_nbright').value) || 30,
     rotate_180: document.getElementById('cfg_rot180').checked,
-    display_layout: document.getElementById('cfg_layout').value || 'auto',
-    display_rotation: parseInt(document.getElementById('cfg_rot').value, 10) || 0,
     touch_swap_xy: document.getElementById('cfg_tswap').checked,
     touch_invert_x: document.getElementById('cfg_tinvx').checked,
     touch_invert_y: document.getElementById('cfg_tinvy').checked,
   };
-  try {
-    localStorage.setItem('aiLimitsLayout', payload.display_layout);
-    localStorage.setItem('aiLimitsRot', String(payload.display_rotation));
-  } catch {}
   try {
     await fetch('/api/config', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
   } catch {}
