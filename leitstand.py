@@ -1040,6 +1040,31 @@ function svgIcon(id) {
   return `<img src="/icons/${id}.png" class="${cls}" style="width:78%;height:78%;object-fit:contain;display:block" alt="${id}">`;
 }
 
+function buildDualWindowItem({ id, histKey, name, color, p5, r5At, p7, r7At, pace, etaSec }) {
+  const lbl5 = `5${tr('hours')}`;
+  const lbl7 = `7${tr('days')}`;
+  const use7Primary = p7 > p5;
+  const pct = use7Primary ? p7 : p5;
+  const sub = use7Primary ? p5 : p7;
+  const mainWin = use7Primary ? '7d' : '5h';
+  const mainLbl = use7Primary ? lbl7 : lbl5;
+  const otherLbl = use7Primary ? lbl5 : lbl7;
+  const rst = use7Primary ? (r7At || r5At) : (r5At || r7At);
+  const rstWin = use7Primary ? (r7At ? '7d' : '5h') : (r5At ? '5h' : '7d');
+  return {
+    id, histKey, name, color,
+    pct, sub,
+    mainWinLbl: mainLbl,
+    subLbl: `${otherLbl}: ${Math.round(sub)}%`,
+    centerSubLbl: `${mainLbl} · ${otherLbl}: ${Math.round(sub)}%`,
+    rst, rstWin,
+    rst7d: r7At || 0, pct7d: p7 || 0,
+    pace, etaSec: use7Primary ? 0 : (etaSec || 0),
+    winLbl: `${lbl5} / ${lbl7}`,
+    err: false,
+  };
+}
+
 function expandCards(providers) {
   const out = [];
   const nowSec = Date.now() / 1000;
@@ -1059,16 +1084,14 @@ function expandCards(providers) {
         }
         const r5At = acc.reset_5h_at || (acc.r5 ? nowSec + acc.r5 : 0);
         const r7At = acc.reset_7d_at || (acc.r7 ? nowSec + acc.r7 : 0);
-        if (acc.has_5h && acc.has_7d && acc.pct7 < 95) {
-          out.push({
+        if (acc.has_5h && acc.has_7d) {
+          out.push(buildDualWindowItem({
             id:p.id, histKey, name:lbl, color:baseCol,
-            pct:acc.pct5, sub:acc.pct7, subLbl:`7${tr('days')}: ${Math.round(acc.pct7)}%`,
-            rst:r5At || r7At, rstWin:r5At ? '5h' : '7d',
-            rst7d:r7At, pct7d:acc.pct7,
-            pace:p.pace, etaSec:p.eta_sec||0, winLbl:`5${tr('hours')} / 7${tr('days')}`, err:false
-          });
+            p5:acc.pct5 || 0, r5At, p7:acc.pct7 || 0, r7At,
+            pace:p.pace, etaSec:p.eta_sec || 0,
+          }));
         } else {
-          const use7 = acc.has_7d && (!acc.has_5h || acc.pct7 >= 95);
+          const use7 = acc.has_7d && !acc.has_5h;
           out.push({
             id:p.id, histKey, name:lbl, color:baseCol,
             pct:use7 ? acc.pct7 : acc.pct5, sub:null, subLbl:'',
@@ -1090,16 +1113,14 @@ function expandCards(providers) {
         if (!hasFallback && !det) {
           return { id:p.id, histKey, name, color:col, pct:null, sub:null, subLbl:'', rst:0, rstWin:'7d', rst7d:0, pct7d:0, pace:p.pace, etaSec:0, winLbl:localizedStatus(accStatus || p.status_msg), err:true };
         }
-        if (det && det.has_5h && det.has_7d && det.pct7 < 95) {
+        if (det && det.has_5h && det.has_7d) {
           const r5At = det.r5_at || (det.r5 ? nowSec + det.r5 : 0);
           const r7At = det.r7_at || (det.r7 ? nowSec + det.r7 : 0);
-          return {
+          return buildDualWindowItem({
             id:p.id, histKey, name, color:col,
-            pct:det.pct5, sub:det.pct7, subLbl:`7${tr('days')}: ${Math.round(det.pct7)}%`,
-            rst:r5At || r7At, rstWin:r5At ? '5h' : '7d',
-            rst7d:r7At, pct7d:det.pct7,
-            pace:p.pace, etaSec:p.eta_sec||0, winLbl:`5${tr('hours')} / 7${tr('days')}`, err:false
-          };
+            p5:det.pct5 || 0, r5At, p7:det.pct7 || 0, r7At,
+            pace:p.pace, etaSec:p.eta_sec || 0,
+          });
         }
         const pct = det ? (det.has_7d ? det.pct7 : det.pct5) : fbPct;
         const rAt = det ? (det.has_7d ? (det.r7_at || (det.r7 ? nowSec + det.r7 : 0)) : (det.r5_at || (det.r5 ? nowSec + det.r5 : 0))) : fbRstAt;
@@ -1120,14 +1141,12 @@ function expandCards(providers) {
       const name = providerName(p);
       const color = Array.isArray(p.color) && p.color.length === 3 ? `rgb(${p.color.map(Number).join(',')})` : '';
       if (has5 && has7) {
-        const use5 = Boolean(p.reset_5h_at);
-        out.push({
+        out.push(buildDualWindowItem({
           id:p.id, histKey:p.id, name, color,
-          pct:p.limit_5h, sub:p.limit_7d, subLbl:`7${tr('days')}: ${Math.round(p.limit_7d)}%`,
-          rst:use5 ? p.reset_5h_at : p.reset_7d_at, rstWin:use5 ? '5h' : '7d',
-          rst7d:p.reset_7d_at || 0, pct7d:p.limit_7d || 0,
-          pace:p.pace, etaSec:p.eta_sec||0, winLbl:`5${tr('hours')} / 7${tr('days')}`, err:false
-        });
+          p5:p.limit_5h || 0, r5At:p.reset_5h_at || 0,
+          p7:p.limit_7d || 0, r7At:p.reset_7d_at || 0,
+          pace:p.pace, etaSec:p.eta_sec || 0,
+        }));
       } else if (has7) {
         out.push({
           id:p.id, histKey:p.id, name, color,
@@ -1180,7 +1199,7 @@ function renderCard(it, historyMap, nowSec) {
       </svg>
       <div class="gauge-center">
         <div class="pct-main" style="color:${mainCol}">${mainTxt}</div>
-        <div class="pct-sub">${escapeHtml(it.subLbl || it.winLbl)}</div>
+        <div class="pct-sub">${escapeHtml(it.centerSubLbl || it.subLbl || it.winLbl)}</div>
       </div>
     </div>
     <div class="eta-line ${eta.cls}">${escapeHtml(eta.text)}</div>
@@ -1204,9 +1223,9 @@ function renderMobileBar(it) {
     const glow = on ? `;box-shadow:0 0 6px ${mainCol}` : '';
     segs += `<span class="m-seg" style="background:${on ? mainCol : offCol}${glow}"></span>`;
   }
-  const sub = !available ? (it.winLbl || 'ERR') : (it.sub !== null ? `5${tr('hours')} · 7${tr('days')}` : it.winLbl);
+  const sub = !available ? (it.winLbl || 'ERR') : (it.mainWinLbl || it.winLbl);
   const subBarHtml = (available && it.sub !== null)
-    ? `<div class="m-subbar-wrap"><div class="m-subbar-bg"><div class="m-subbar-fill" style="width:${Math.max(2, Math.min(100, it.sub))}%;background:${colForPct(it.sub)}"></div></div><span class="m-subbar-lbl">7${tr('days')}: ${Math.round(it.sub)}%</span></div>`
+    ? `<div class="m-subbar-wrap"><div class="m-subbar-bg"><div class="m-subbar-fill" style="width:${Math.max(2, Math.min(100, it.sub))}%;background:${colForPct(it.sub)}"></div></div><span class="m-subbar-lbl">${escapeHtml(it.subLbl)}</span></div>`
     : '';
   const resetAt = available && Number.isFinite(it.rst) ? it.rst : 0;
   return `
